@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import com.blognm.mainblog.support.MutableClock;
 
-/** 서버 메모리 요청 제한기 (D-80, D-83 보류). 횟수·시간 창·동시 요청·끝난 창 치우기를 확인한다. */
+/** 서버 메모리 요청 제한기 (D-80, RATE_LIMIT_STORE=memory 일 때). 횟수·시간 창·동시 요청·끝난 창 치우기를 확인한다. */
 class InMemoryRateLimiterTest {
 
     private final MutableClock clock = new MutableClock(Instant.parse("2026-11-18T00:00:00Z"), ZoneId.of("Asia/Seoul"));

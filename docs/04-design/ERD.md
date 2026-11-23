@@ -87,6 +87,11 @@ erDiagram
         date send_date PK "한국 날짜"
         int sent_count "하루 10번까지 (D-130)"
     }
+    rate_limit_buckets {
+        varchar bucket_key PK "login:IP, comment:회원번호"
+        bigint window_end "창 끝 (epoch ms)"
+        int request_count "창 안 요청 수"
+    }
     email_find_tokens {
         bigint id PK
         char token_hash UK
@@ -128,6 +133,7 @@ erDiagram
 | `members` | 회원 계정. 탈퇴해도 행은 남겨 글의 작성자 연결을 유지하고, 개인정보 칸만 30일 뒤 비움 | USR-01·05·07, 4.5, 4.6 |
 | `email_verifications` | 가입·비밀번호 재설정 인증번호. 쓰거나 만료되면 바로 삭제 | USR-02·06, SEC-05 |
 | `email_daily_sends` | 이메일별 하루 인증번호 발송 수(하루 10번). 지난 날짜는 새벽에 삭제 | USR-02·06, D-130 |
+| `rate_limit_buckets` | IP·회원별 요청 제한 횟수. 서버 두 대가 함께 셈, 끝난 창은 매시 삭제 | SCL-01, D-80, D-83 |
 | `email_find_tokens` | 이메일 찾기 결과에서 [비밀번호 재설정]을 누를 때 쓰는 10분짜리 임시 토큰 | USR-08, D-26 |
 | `refresh_tokens` | 로그아웃·비밀번호 변경 때 폐기할 수 있게 DB에 저장 | SEC-04, D-53 |
 | `login_failures` | 계정별 잠금과 Turnstile 표시 기준 | SEC-03, SEC-13, D-79, D-80 |
@@ -577,7 +583,7 @@ erDiagram
 
 | 번호 | 질문 | 지금 그린 방식 | 다르게 정하면 |
 |---|---|---|---|
-| 1 | IP별 요청 제한을 서버 메모리에서 셀지 DB에서 셀지 (SCL-01과 4.3이 어긋남) | 4.3을 따라 1차는 서버 메모리에서 셈 (2026-10-07 김채림 요청). 테이블 없음. 서버가 2대가 되면 서버마다 따로 세므로 그때 저장소를 바꿈 (헌법 V: 요청 제한 저장소는 인터페이스로 분리) | DB로 되돌리면 `rate_limit_buckets(bucket_key PK, window_start, request_count)` 추가 |
+| 1 | IP별 요청 제한을 서버 메모리에서 셀지 DB에서 셀지 (SCL-01과 4.3이 어긋남) | ~~1차는 서버 메모리~~ → **2026-11-23 DB로 정함 (D-83, 김채림 결정)**. 서버 두 대가 함께 셈 | `rate_limit_buckets(bucket_key PK, window_end, request_count)` 추가 (V23) |
 | 2 | 관리자 계정 분리 | **정함 (D-84)**: `admins`로 완전히 분리하고 블로그 활동은 하지 않음 | - |
 | 3 | 블로그 태그를 직접 다는지, 글 태그로 찾는지 (BLG-03) | 블로그에 직접 다는 `blog_tags`를 그려 둠 | 글 태그로 찾으면 `blog_tags`를 빼고 `post_tags`를 블로그별로 모음 |
 | 4 | 스스로 탈퇴한 멤버의 재참여 | 같은 멤버십 행을 `ACTIVE`로 되돌림 (블로그·회원 쌍은 하나) | 재참여 대기 기간을 두면 `left_at`으로 계산 |

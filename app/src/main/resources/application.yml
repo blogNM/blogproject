@@ -123,7 +123,9 @@ app:
     captcha-after-ip-failures: ${LOGIN_CAPTCHA_AFTER_IP:5}
     ip-window: ${LOGIN_IP_WINDOW:1h}
   rate-limit:
-    # IP별 요청 제한 (D-80). 수치는 추천안 #4 기본값, 1차는 서버 메모리에서 셈 (D-83 대기)
+    # IP별 요청 제한 (D-80). 수치는 추천안 #4 기본값
+    # 횟수를 세는 곳 (D-83): db = 서버 두 대가 MySQL rate_limit_buckets에서 같이 셈, memory = 서버마다 따로(한 대일 때만)
+    store: ${RATE_LIMIT_STORE:db}
     login-per-minute: ${RATE_LOGIN_PER_MINUTE:20}
     mail-per-hour: ${RATE_MAIL_PER_HOUR:10}
     # 가입 화면 이메일 중복 확인 (D-99)

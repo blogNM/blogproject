@@ -21,7 +21,7 @@
 | Target Platform | Linux 서버 1대 (1차) |
 | Project Type | 웹 서비스: Spring Boot가 API와 정적 HTML·JS를 함께 제공 (D-66) |
 | Performance Goals | 메인 화면 1초 목표, 늦어도 2초 (D-48) |
-| Constraints | 세션 외 서버 메모리에 상태를 두지 않음 (IP별 요청 제한만 예외, D-83 대기) |
+| Constraints | 세션 외 서버 메모리에 상태를 두지 않음 (요청 제한도 MySQL에서 셈, D-83) |
 
 ## Constitution Check
 
