@@ -1,4 +1,4 @@
--- 글 본문까지 검색 (D-134). 본문 마크다운에서 사진 주소·문법을 걷어 낸 글자만 따로 두고, 제목과 함께 FULLTEXT(ngram)로 찾는다.
+-- 글 본문까지 검색 (D-133). 본문 마크다운에서 사진 주소·문법을 걷어 낸 글자만 따로 두고, 제목과 함께 FULLTEXT(ngram)로 찾는다.
 -- 이미 있는 글은 서버가 뜰 때 채운다 (PostSearchTextBackfill). 비어 있는 동안에는 제목으로만 찾아진다.
 -- 옛 제목 색인(ft_posts_title)은 배포 중 옛 서버가 쓰므로 남겨 둔다 (늘리고 → 나중에 줄이기, D-132).
 ALTER TABLE posts ADD COLUMN content_text MEDIUMTEXT NULL COMMENT '검색용 본문 글자 (마크다운·HTML을 걷어 냄)';

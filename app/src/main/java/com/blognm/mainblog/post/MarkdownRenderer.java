@@ -93,7 +93,7 @@ public class MarkdownRenderer {
         return clean.body().html();
     }
 
-    /** 검색용 본문 글자 (D-134). 사진 주소·마크다운 문법·HTML을 걷어 내고 보이는 글자만 남긴다. */
+    /** 검색용 본문 글자 (D-133). 사진 주소·마크다운 문법·HTML을 걷어 내고 보이는 글자만 남긴다. */
     public String toSearchText(String markdown) {
         return Jsoup.parse(toSafeHtml(markdown)).text().strip();
     }

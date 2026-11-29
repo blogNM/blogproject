@@ -107,7 +107,7 @@ class BoardTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("본문에만 든 말로도 글을 찾고, 제목에 든 글이 먼저, 요약은 찾은 곳 앞뒤로 보인다 (D-134)")
+    @DisplayName("본문에만 든 말로도 글을 찾고, 제목에 든 글이 먼저, 요약은 찾은 곳 앞뒤로 보인다 (D-133)")
     void searchFindsContent() throws Exception {
         String longIntro = "을지로 골목을 한참 걸었다. ".repeat(12);
         long bodyOnly = writeWithContent("food", "골목 산책", longIntro + "마지막에 들른 곳은 오래된 칼국수 가게였다.");
@@ -134,7 +134,7 @@ class BoardTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("본문 검색을 넣기 전에 쓴 글은 서버가 뜰 때 검색 글자를 채운다 (D-134)")
+    @DisplayName("본문 검색을 넣기 전에 쓴 글은 서버가 뜰 때 검색 글자를 채운다 (D-133)")
     void backfillSearchText(@org.springframework.beans.factory.annotation.Autowired
             com.blognm.mainblog.post.PostSearchTextBackfill backfill) throws Exception {
         long post = writeWithContent("food", "옛 글", "**들기름** 막국수");

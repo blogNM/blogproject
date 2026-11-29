@@ -10,7 +10,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * 본문 검색 글자(content_text)가 빈 글을 서버가 뜰 때 채운다 (D-134).
+ * 본문 검색 글자(content_text)가 빈 글을 서버가 뜰 때 채운다 (D-133).
  * 본문 검색을 넣기 전에 쓴 글, 배포 중 옛 서버가 저장한 글이 여기에 해당한다.
  * 200개씩 나눠 채우고, 두 서버가 함께 돌려도 같은 값을 쓰므로 문제가 없다 (SCL-01). 실패해도 서버는 그대로 뜬다.
  */

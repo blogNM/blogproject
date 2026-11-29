@@ -17,7 +17,7 @@ import com.blognm.mainblog.blog.BlogRules;
 import com.blognm.mainblog.common.ApiException;
 
 /**
- * 통합 검색 (BRD-08, 004 US6). 블로그(이름·소개), 글 제목·본문(D-134)은 FULLTEXT + ngram, 태그·작성자 닉네임은 정확히 같은 값으로 찾는다.
+ * 통합 검색 (BRD-08, 004 US6). 블로그(이름·소개), 글 제목·본문(D-133)은 FULLTEXT + ngram, 태그·작성자 닉네임은 정확히 같은 값으로 찾는다.
  * 분류바로 대상을 나누고, 분류마다 결과 수를 함께 보여준다. 공개 블로그의 글만 나온다 (PostCards).
  */
 @Service
@@ -71,7 +71,7 @@ public class SearchService {
         String order = switch (sort) {
             case LATEST -> "p.created_at DESC, p.id DESC";
             case POPULAR -> "p.like_count DESC, p.created_at DESC, p.id DESC";
-            // 제목에 든 글을 본문에만 든 글보다 위로 (D-134)
+            // 제목에 든 글을 본문에만 든 글보다 위로 (D-133)
             case RELEVANCE -> type == Type.POST
                     ? "(p.title LIKE :titleLike) DESC, MATCH(p.title, p.content_text) AGAINST (:phrase IN BOOLEAN MODE) DESC,"
                             + " p.created_at DESC, p.id DESC"
@@ -88,7 +88,7 @@ public class SearchService {
         return new Result(query, type, sort, counts, posts, null);
     }
 
-    // ----- 본문에서 찾은 곳 보여 주기 (D-134) -----
+    // ----- 본문에서 찾은 곳 보여 주기 (D-133) -----
 
     static final int SNIPPET_BEFORE = 30;
     static final int SNIPPET_LENGTH = 120;
@@ -200,7 +200,7 @@ public class SearchService {
                     """, Map.of("tag", tag == null ? "" : tag), false);
             case NICKNAME -> new Condition("m.nickname = :nickname AND m.status = 'ACTIVE' AND p.author_left = FALSE",
                     Map.of("nickname", query), true);
-            // 제목과 본문 글자를 함께 찾는다 (D-134)
+            // 제목과 본문 글자를 함께 찾는다 (D-133)
             default -> new Condition("MATCH(p.title, p.content_text) AGAINST (:phrase IN BOOLEAN MODE)",
                     Map.of("phrase", phrase), false);
         };

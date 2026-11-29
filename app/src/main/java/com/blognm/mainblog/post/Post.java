@@ -48,7 +48,7 @@ public class Post {
     @Column(name = "content_md")
     private String contentMd;
 
-    /** 검색용 본문 글자 (D-134). 마크다운·HTML을 걷어 낸 것으로, 제목과 함께 FULLTEXT로 찾는다. */
+    /** 검색용 본문 글자 (D-133). 마크다운·HTML을 걷어 낸 것으로, 제목과 함께 FULLTEXT로 찾는다. */
     @Column(name = "content_text")
     private String contentText;
 

@@ -61,6 +61,14 @@ CREATE TABLE email_daily_sends (
   KEY idx_email_daily_sends_date (send_date)
 ) COMMENT '이메일별 하루 인증번호 발송 수. 지난 날짜는 새벽에 삭제 (V22, D-130)';
 
+CREATE TABLE rate_limit_buckets (
+  bucket_key VARCHAR(191) NOT NULL COMMENT '무엇을 누가: login:IP, comment:회원번호 같은 꼴',
+  window_end BIGINT NOT NULL COMMENT '이 창이 끝나는 시각 (epoch 밀리초)',
+  request_count INT NOT NULL COMMENT '이 창에서 들어온 요청 수 (막힌 요청도 셈)',
+  PRIMARY KEY (bucket_key),
+  KEY idx_rate_limit_buckets_end (window_end)
+) COMMENT '요청 제한 횟수. 서버 두 대가 함께 셈, 끝난 창은 매시 삭제 (V23, D-83)';
+
 CREATE TABLE email_find_tokens (
   id BIGINT NOT NULL AUTO_INCREMENT,
   member_id BIGINT NOT NULL COMMENT '대상 회원',
@@ -301,7 +309,7 @@ CREATE TABLE posts (
   category_id BIGINT NULL COMMENT '없을 수 있음',
   title VARCHAR(30) NOT NULL COMMENT '1~30자',
   content_md TEXT NOT NULL COMMENT '마크다운 원문, 최대 3000자(공백 포함, D-121)',
-  content_text MEDIUMTEXT NULL COMMENT '검색용 본문 글자 (마크다운·HTML을 걷어 냄, V24, D-134)',
+  content_text MEDIUMTEXT NULL COMMENT '검색용 본문 글자 (마크다운·HTML을 걷어 냄, V24, D-133)',
   is_notice BOOLEAN NOT NULL DEFAULT FALSE COMMENT '블로그 공지',
   author_left BOOLEAN NOT NULL DEFAULT FALSE COMMENT '블로그 탈퇴·강퇴로 "탈퇴한 계정" 표시 (D-33)',
   status VARCHAR(20) NOT NULL DEFAULT 'NORMAL',
