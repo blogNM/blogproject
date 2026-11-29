@@ -61,6 +61,14 @@ CREATE TABLE email_daily_sends (
   KEY idx_email_daily_sends_date (send_date)
 ) COMMENT '이메일별 하루 인증번호 발송 수. 지난 날짜는 새벽에 삭제 (V22, D-130)';
 
+CREATE TABLE rate_limit_buckets (
+  bucket_key VARCHAR(191) NOT NULL COMMENT '무엇을 누가: login:IP, comment:회원번호 같은 꼴',
+  window_end BIGINT NOT NULL COMMENT '이 창이 끝나는 시각 (epoch 밀리초)',
+  request_count INT NOT NULL COMMENT '이 창에서 들어온 요청 수 (막힌 요청도 셈)',
+  PRIMARY KEY (bucket_key),
+  KEY idx_rate_limit_buckets_end (window_end)
+) COMMENT '요청 제한 횟수. 서버 두 대가 함께 셈, 끝난 창은 매시 삭제 (V23, D-83)';
+
 CREATE TABLE email_find_tokens (
   id BIGINT NOT NULL AUTO_INCREMENT,
   member_id BIGINT NOT NULL COMMENT '대상 회원',
