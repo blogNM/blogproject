@@ -42,6 +42,11 @@ class BoardTest extends IntegrationTest {
                 {"title":"%s","content":"본문","tags":[%s]}""".formatted(title, tagJson), owner));
     }
 
+    private long writeWithContent(String slug, String title, String content) throws Exception {
+        return id(postAs("/api/blogs/" + slug + "/posts", """
+                {"title":"%s","content":"%s"}""".formatted(title, content), owner));
+    }
+
     private static long id(ResultActions r) throws Exception {
         return ((Number) JsonPath.read(r.andExpect(status().isOk()).andReturn().getResponse().getContentAsString(),
                 "$.id")).longValue();
@@ -99,6 +104,48 @@ class BoardTest extends IntegrationTest {
                 .andExpect(jsonPath("$.blogs.items[0].slug").value("food"));
         getAs("/api/search?q=블로그장&type=nickname").andExpect(jsonPath("$.posts.total").value(2));
         getAs("/api/search?q=없는검색어").andExpect(jsonPath("$.posts.total").value(0));
+    }
+
+    @Test
+    @DisplayName("본문에만 든 말로도 글을 찾고, 제목에 든 글이 먼저, 요약은 찾은 곳 앞뒤로 보인다 (D-134)")
+    void searchFindsContent() throws Exception {
+        String longIntro = "을지로 골목을 한참 걸었다. ".repeat(12);
+        long bodyOnly = writeWithContent("food", "골목 산책", longIntro + "마지막에 들른 곳은 오래된 칼국수 가게였다.");
+        writeWithContent("food", "칼국수 맛집", "면이 쫄깃하다.");
+        writeWithContent("food", "사진만", "![가게](/uploads/123e4567-e89b-12d3-a456-426614174000.png)");
+        writeWithContent("secret", "비밀 글", "여기도 칼국수 가게");
+
+        getAs("/api/search?q=칼국수")
+                .andExpect(jsonPath("$.counts.POST").value(2))
+                .andExpect(jsonPath("$.posts.items[0].title").value("칼국수 맛집"))
+                .andExpect(jsonPath("$.posts.items[1].id").value(bodyOnly))
+                .andExpect(jsonPath("$.posts.items[1].excerpt")
+                        .value(org.hamcrest.Matchers.containsString("오래된 칼국수 가게였다.")))
+                .andExpect(jsonPath("$.posts.items[1].excerpt").value(org.hamcrest.Matchers.startsWith("…")));
+        // 사진 주소·마크다운 문법은 찾지 않는다
+        getAs("/api/search?q=uploads").andExpect(jsonPath("$.counts.POST").value(0));
+        getAs("/api/search?q=png").andExpect(jsonPath("$.counts.POST").value(0));
+
+        // 고치면 검색 글자도 바뀐다
+        sendAs(HttpMethod.PUT, "/api/posts/" + bodyOnly, """
+                {"title":"골목 산책","content":"오늘은 냉면을 먹었다."}""", owner).andExpect(status().isOk());
+        getAs("/api/search?q=칼국수").andExpect(jsonPath("$.counts.POST").value(1));
+        getAs("/api/search?q=냉면").andExpect(jsonPath("$.posts.items[0].id").value(bodyOnly));
+    }
+
+    @Test
+    @DisplayName("본문 검색을 넣기 전에 쓴 글은 서버가 뜰 때 검색 글자를 채운다 (D-134)")
+    void backfillSearchText(@org.springframework.beans.factory.annotation.Autowired
+            com.blognm.mainblog.post.PostSearchTextBackfill backfill) throws Exception {
+        long post = writeWithContent("food", "옛 글", "**들기름** 막국수");
+        jdbc.update("UPDATE posts SET content_text = NULL WHERE id = ?", post);
+        getAs("/api/search?q=막국수").andExpect(jsonPath("$.counts.POST").value(0));
+
+        assertThat(backfill.fill()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT content_text FROM posts WHERE id = ?", String.class, post))
+                .isEqualTo("들기름 막국수");
+        getAs("/api/search?q=막국수").andExpect(jsonPath("$.posts.items[0].id").value(post));
+        assertThat(backfill.fill()).isZero();
     }
 
     @Test

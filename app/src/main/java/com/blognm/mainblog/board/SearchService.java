@@ -2,7 +2,9 @@ package com.blognm.mainblog.board;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -15,7 +17,7 @@ import com.blognm.mainblog.blog.BlogRules;
 import com.blognm.mainblog.common.ApiException;
 
 /**
- * 통합 검색 (BRD-08, 004 US6). 블로그(이름·소개), 글 제목은 FULLTEXT + ngram, 태그·작성자 닉네임은 정확히 같은 값으로 찾는다.
+ * 통합 검색 (BRD-08, 004 US6). 블로그(이름·소개), 글 제목·본문(D-134)은 FULLTEXT + ngram, 태그·작성자 닉네임은 정확히 같은 값으로 찾는다.
  * 분류바로 대상을 나누고, 분류마다 결과 수를 함께 보여준다. 공개 블로그의 글만 나온다 (PostCards).
  */
 @Service
@@ -69,12 +71,80 @@ public class SearchService {
         String order = switch (sort) {
             case LATEST -> "p.created_at DESC, p.id DESC";
             case POPULAR -> "p.like_count DESC, p.created_at DESC, p.id DESC";
+            // 제목에 든 글을 본문에만 든 글보다 위로 (D-134)
             case RELEVANCE -> type == Type.POST
-                    ? "MATCH(p.title) AGAINST (:phrase IN BOOLEAN MODE) DESC, p.created_at DESC, p.id DESC"
+                    ? "(p.title LIKE :titleLike) DESC, MATCH(p.title, p.content_text) AGAINST (:phrase IN BOOLEAN MODE) DESC,"
+                            + " p.created_at DESC, p.id DESC"
                     : "p.created_at DESC, p.id DESC";
         };
+        if (type == Type.POST) {
+            params.addValue("titleLike", "%" + escapeLike(OPERATORS.matcher(query).replaceAll(" ").strip()) + "%");
+        }
         // 건수는 위에서 분류바 숫자로 센 값을 그대로 쓴다. 같은 조건의 COUNT를 두 번 돌리지 않는다 (D-109)
-        return new Result(query, type, sort, counts, cards.page(where, order, params, page, size, counts.get(type)), null);
+        PostCards.Page posts = cards.page(where, order, params, page, size, counts.get(type));
+        if (type == Type.POST) {
+            posts = withMatchedExcerpts(posts, OPERATORS.matcher(query).replaceAll(" ").strip());
+        }
+        return new Result(query, type, sort, counts, posts, null);
+    }
+
+    // ----- 본문에서 찾은 곳 보여 주기 (D-134) -----
+
+    static final int SNIPPET_BEFORE = 30;
+    static final int SNIPPET_LENGTH = 120;
+
+    /**
+     * 본문에서 찾은 글은 요약을 본문 첫머리 대신 검색어가 든 곳 앞뒤로 바꾼다. 검색어가 제목에만 있거나
+     * 이미 첫머리 요약에 보이면 그대로 둔다. 화면은 요약을 textContent로 넣는다.
+     */
+    private PostCards.Page withMatchedExcerpts(PostCards.Page page, String words) {
+        if (page.items().isEmpty() || words.isEmpty()) {
+            return page;
+        }
+        Map<Long, String> texts = new HashMap<>();
+        jdbc.query("SELECT id, content_text FROM posts WHERE id IN (:ids) AND content_text IS NOT NULL",
+                Map.of("ids", page.items().stream().map(PostCards.Card::id).toList()),
+                rs -> {
+                    texts.put(rs.getLong("id"), rs.getString("content_text"));
+                });
+        List<PostCards.Card> items = page.items().stream().map(c -> {
+            String excerpt = c.excerpt() == null ? "" : c.excerpt();
+            String snippet = snippet(texts.get(c.id()), words);
+            if (snippet == null || excerpt.toLowerCase(Locale.ROOT).contains(firstWord(words))) {
+                return c;
+            }
+            return new PostCards.Card(c.id(), c.blogSlug(), c.blogName(), c.accent(), c.title(), snippet,
+                    c.authorName(), c.createdAt(), c.views(), c.likes(), c.comments(), c.imageUrl(), c.tags(),
+                    c.authorId(), c.authorTest());
+        }).toList();
+        return new PostCards.Page(items, page.page(), page.size(), page.totalPages(), page.total());
+    }
+
+    /** 본문에서 검색어(없으면 첫 낱말)가 처음 나온 곳 앞 30자부터 120자. 찾지 못하면 null. */
+    static String snippet(String text, String words) {
+        if (text == null || text.isEmpty()) {
+            return null;
+        }
+        String lower = text.toLowerCase(Locale.ROOT);
+        int at = lower.indexOf(words.toLowerCase(Locale.ROOT));
+        if (at < 0) {
+            at = lower.indexOf(firstWord(words));
+        }
+        if (at < 0) {
+            return null;
+        }
+        int start = Math.max(0, text.offsetByCodePoints(at, -Math.min(SNIPPET_BEFORE, text.codePointCount(0, at))));
+        int available = text.codePointCount(start, text.length());
+        int end = text.offsetByCodePoints(start, Math.min(SNIPPET_LENGTH, available));
+        return (start > 0 ? "…" : "") + text.substring(start, end).strip() + (end < text.length() ? "…" : "");
+    }
+
+    private static String firstWord(String words) {
+        return words.strip().split(" ")[0].toLowerCase(Locale.ROOT);
+    }
+
+    private static String escapeLike(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     // ----- 최근 검색어 (6.1): 본인만, 최대 10개 -----
@@ -130,7 +200,9 @@ public class SearchService {
                     """, Map.of("tag", tag == null ? "" : tag), false);
             case NICKNAME -> new Condition("m.nickname = :nickname AND m.status = 'ACTIVE' AND p.author_left = FALSE",
                     Map.of("nickname", query), true);
-            default -> new Condition("MATCH(p.title) AGAINST (:phrase IN BOOLEAN MODE)", Map.of("phrase", phrase), false);
+            // 제목과 본문 글자를 함께 찾는다 (D-134)
+            default -> new Condition("MATCH(p.title, p.content_text) AGAINST (:phrase IN BOOLEAN MODE)",
+                    Map.of("phrase", phrase), false);
         };
     }
 

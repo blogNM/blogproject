@@ -19,7 +19,7 @@ $('sort').value = state.sort;
 $('size').value = state.size;
 
 const EMPTY = '검색 결과가 없어요.';
-const TYPE_NAME = { post: '글 제목', blog: '블로그', tag: '태그', nickname: '닉네임' };
+const TYPE_NAME = { post: '글 제목·본문', blog: '블로그', tag: '태그', nickname: '닉네임' };
 
 /** 화면 규칙도 서버와 같다: 2~20자, 글자나 숫자가 있어야 한다 (6.1). */
 function checkQuery(q) {
