@@ -153,6 +153,8 @@ erDiagram
         enum visibility "PUBLIC, LINK_ONLY, PRIVATE"
         enum join_policy "FREE, APPROVAL"
         char share_token UK "일부 공개 링크 값, 새로 만들면 교체"
+        char invite_token "비공개 초대 링크 값 (D-134)"
+        datetime invite_expires_at "초대 링크 막히는 시각"
         enum status "ACTIVE, CLOSING, CLOSED"
         boolean is_hidden "관리자 숨김 (ADM-02)"
         datetime close_scheduled_at "누른 날짜 + 7일 04:00, 철회하면 NULL"

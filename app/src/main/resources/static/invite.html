@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>블로그 초대 - Creat_</title>
+  <link rel="icon" href="/img/creat-mark.svg" type="image/svg+xml">
+  <script src="/js/color-mode.js"></script>
+  <link rel="stylesheet" href="/css/common.css">
+  <link rel="stylesheet" href="/css/dark.css">
+  <script type="module" src="/js/pages/invite.js"></script>
+  <link rel="modulepreload" href="/js/api.js">
+  <link rel="modulepreload" href="/js/layout.js">
+  <link rel="modulepreload" href="/js/notifications.js">
+  <link rel="modulepreload" href="/js/visit.js">
+</head>
+<body>
+  <header class="site-header"></header>
+  <main class="container">
+    <section class="card narrow" id="invite" hidden>
+      <p class="muted">비공개 블로그에 초대받았어요</p>
+      <h1 id="blog-name"></h1>
+      <p id="blog-description"></p>
+      <p id="invite-hint" class="hint"></p>
+      <p id="invite-error" class="error" role="alert"></p>
+      <div class="actions">
+        <button id="accept" type="button" class="primary"></button>
+      </div>
+    </section>
+    <section class="card narrow" id="invalid" hidden>
+      <h1>초대 링크를 쓸 수 없어요</h1>
+      <p id="invalid-message" class="muted"></p>
+      <p class="links"><a href="/">첫 화면으로</a></p>
+    </section>
+  </main>
+  <footer class="site-footer"></footer>
+</body>
+</html>

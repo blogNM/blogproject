@@ -17,6 +17,8 @@ import jakarta.persistence.ManyToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 
+import com.blognm.mainblog.common.Hashing;
+
 /** 블로그 (BLG-01). 주소(slug)로 구분하고 이름은 중복을 허용한다. */
 @Entity
 @Table(name = "blogs")
@@ -56,6 +58,12 @@ public class Blog {
 
     @Column(name = "share_token")
     private String shareToken;
+
+    @Column(name = "invite_token")
+    private String inviteToken;
+
+    @Column(name = "invite_expires_at")
+    private LocalDateTime inviteExpiresAt;
 
     @Enumerated(EnumType.STRING)
     private Status status;
@@ -121,6 +129,35 @@ public class Blog {
         } else {
             shareToken = null;
         }
+        // 초대 링크는 비공개 블로그에만 있다. 공개·일부 공개로 바꾸면 없앤다 (D-134)
+        if (visibility != Visibility.PRIVATE) {
+            disableInvite();
+        }
+    }
+
+    /** 초대 링크를 새로 만든다. 이전 링크로는 들어올 수 없다 (D-134). */
+    public void regenerateInvite(LocalDateTime expiresAt) {
+        this.inviteToken = BlogRules.newShareToken();
+        this.inviteExpiresAt = expiresAt;
+    }
+
+    public void disableInvite() {
+        this.inviteToken = null;
+        this.inviteExpiresAt = null;
+    }
+
+    /** 값이 맞고 아직 기간 안이면 true. 값은 일정한 시간으로 비교한다. */
+    public boolean inviteMatches(String token, LocalDateTime now) {
+        return token != null && inviteToken != null && inviteExpiresAt != null && inviteExpiresAt.isAfter(now)
+                && Hashing.constantTimeEquals(inviteToken, token);
+    }
+
+    public String getInviteToken() {
+        return inviteToken;
+    }
+
+    public LocalDateTime getInviteExpiresAt() {
+        return inviteExpiresAt;
     }
 
     /** 새로 만들면 이전 링크로는 들어올 수 없다 (US1-4). */

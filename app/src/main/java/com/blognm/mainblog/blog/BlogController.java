@@ -98,6 +98,44 @@ public class BlogController {
         return Map.of("shareToken", blogService.regenerateShareLink(slug));
     }
 
+    // ----- 비공개 블로그 초대 링크 (D-134) -----
+
+    @GetMapping("/api/blogs/{slug}/invite-link")
+    @PreAuthorize("@blogAuth.canManageMembers(#slug)")
+    public BlogService.InviteLink inviteLink(@PathVariable String slug) {
+        return blogService.inviteLink(slug);
+    }
+
+    @PostMapping("/api/blogs/{slug}/invite-link")
+    @PreAuthorize("@blogAuth.canManageMembers(#slug)")
+    public BlogService.InviteLink regenerateInvite(@PathVariable String slug) {
+        return blogService.regenerateInvite(slug);
+    }
+
+    @DeleteMapping("/api/blogs/{slug}/invite-link")
+    @PreAuthorize("@blogAuth.canManageMembers(#slug)")
+    public Map<String, Boolean> disableInvite(@PathVariable String slug) {
+        blogService.disableInvite(slug);
+        return Map.of("disabled", true);
+    }
+
+    /** 초대 링크를 연 화면. 로그인하지 않아도 블로그 이름은 보인다. */
+    @GetMapping("/api/blogs/{slug}/invite")
+    public BlogService.InvitePreview invitePreview(@PathVariable String slug, @RequestParam String code,
+            @AuthenticationPrincipal MemberPrincipal me) {
+        return blogService.invitePreview(slug, code, me == null ? null : me.memberId());
+    }
+
+    @PostMapping("/api/blogs/{slug}/invite/accept")
+    public Map<String, Boolean> acceptInvite(@PathVariable String slug, @RequestBody InviteBody body,
+            @AuthenticationPrincipal MemberPrincipal me) {
+        blogService.acceptInvite(slug, body.code(), me.memberId());
+        return Map.of("joined", true);
+    }
+
+    public record InviteBody(String code) {
+    }
+
     // ----- 참여 (BLG-04, BLG-05, BLG-07) -----
 
     @PostMapping("/api/blogs/{slug}/join")

@@ -7,7 +7,10 @@ import org.springframework.boot.context.properties.bind.Name;
 
 /** application.yml의 blog.* 값 (BLG-10, D-52). */
 @ConfigurationProperties(prefix = "blog")
-public record BlogProperties(Limit limit, int pageSize, Duration rejoinAfterReject) {
+/**
+ * @param inviteValidFor 비공개 블로그 초대 링크가 살아 있는 기간 (D-134)
+ */
+public record BlogProperties(Limit limit, int pageSize, Duration rejoinAfterReject, Duration inviteValidFor) {
 
     /** 공개 블로그 수는 5개까지만 올릴 수 있다 (D-51). */
     public static final int MAX_PUBLIC_LIMIT = 5;

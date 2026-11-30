@@ -133,6 +133,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/release-notices").permitAll()
                         // 블로그 목록·검색·블로그 정보는 비회원도 본다. 비공개 여부는 서비스가 다시 확인한다.
                         .requestMatchers(HttpMethod.GET, "/api/blogs", "/api/blogs/*").permitAll()
+                        // 비공개 블로그 초대 링크를 연 화면은 로그인 전에도 블로그 이름을 보인다 (D-134)
+                        .requestMatchers(HttpMethod.GET, "/api/blogs/*/invite").permitAll()
                         // 글 목록·카테고리·글 상세도 공개 범위 안에서 비회원이 읽는다 (004).
                         .requestMatchers(HttpMethod.GET, "/api/blogs/*/posts", "/api/blogs/*/categories",
                                 "/api/posts/*", "/api/posts/*/comments").permitAll()

@@ -129,6 +129,8 @@ CREATE TABLE blogs (
   visibility VARCHAR(20) NOT NULL COMMENT '공개 범위',
   join_policy VARCHAR(20) NOT NULL COMMENT '참여 방식',
   share_token CHAR(32) NULL COMMENT '일부 공개 링크 값. 새로 만들면 교체',
+  invite_token CHAR(32) NULL COMMENT '비공개 블로그 초대 링크 값. 새로 만들면 교체 (V25, D-134)',
+  invite_expires_at DATETIME NULL COMMENT '초대 링크가 막히는 시각 (D-134)',
   status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' COMMENT '운영 상태',
   is_hidden BOOLEAN NOT NULL DEFAULT FALSE COMMENT '관리자 숨김 (ADM-02)',
   close_scheduled_at DATETIME NULL COMMENT '누른 날짜 + 7일 04:00. 철회하면 NULL',
