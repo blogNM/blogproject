@@ -34,6 +34,54 @@ function formatTime(value) {
   return value.replace('T', ' ').substring(0, 16);
 }
 
+// 비공개 블로그 초대 링크 (D-134). 블로그장과 멤버 관리 권한이 있는 부블로그장. 권한이 없으면 서버가 403을 준다.
+function showInvite(link) {
+  const on = Boolean(link.token);
+  $('invite-url').value = on ? `${location.origin}/blog/${encodeURIComponent(slug)}/invite?code=${link.token}` : '';
+  $('invite-expires').textContent = on ? `${formatTime(link.expiresAt)}까지 쓸 수 있어요.` : '';
+  $('invite-copy').hidden = !on;
+  $('invite-off').hidden = !on;
+}
+
+async function loadInvite() {
+  if (blog.visibility !== 'PRIVATE') {
+    $('invite-section').hidden = true;
+    return;
+  }
+  try {
+    showInvite(await api.get(base + '/invite-link'));
+    $('invite-section').hidden = false;
+  } catch {
+    $('invite-section').hidden = true;
+  }
+}
+
+function setupInvite() {
+  const msg = $('invite-message');
+  const run = async (work) => {
+    msg.textContent = '';
+    try {
+      await work();
+    } catch (err) {
+      msg.textContent = err.message;
+    }
+  };
+  $('invite-new').addEventListener('click', () => run(async () => {
+    if ($('invite-url').value && !confirm('새 링크를 만들면 지금까지 나눠 준 초대 링크로는 들어올 수 없습니다. 계속할까요?')) return;
+    showInvite(await api.post(base + '/invite-link'));
+  }));
+  $('invite-off').addEventListener('click', () => run(async () => {
+    if (!confirm('링크를 끄면 나눠 준 초대 링크로 들어올 수 없습니다. 계속할까요?')) return;
+    await api.del(base + '/invite-link');
+    showInvite({});
+  }));
+  $('invite-copy').addEventListener('click', () => run(async () => {
+    await navigator.clipboard.writeText($('invite-url').value);
+    $('invite-copy').textContent = '복사했어요';
+    setTimeout(() => { $('invite-copy').textContent = '복사'; }, 1500);
+  }));
+}
+
 // 참여 신청 승인·거절 (BLG-05). 권한이 없으면 서버가 403을 준다.
 async function loadRequests() {
   let requests;
@@ -268,7 +316,8 @@ if (blog) {
   }
   moderation = setupModeration({ blog, base, me, reloadBlog: () => api.get(base) });
   // 블로그 통계 (D-112). 블로그장·부블로그장 모두 본다
-  await Promise.all([setupStats(base), loadRequests(), moderation.ready, loadCategories()]);
+  setupInvite();
+  await Promise.all([setupStats(base), loadRequests(), loadInvite(), moderation.ready, loadCategories()]);
 
   $('category-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -296,6 +345,7 @@ if (blog) {
       blog = await api.get(base);
       fillSettings();
       $('blog-name').textContent = blog.name;
+      loadInvite();
       msg.className = 'info';
       msg.textContent = '저장했습니다.';
     } catch (err) {

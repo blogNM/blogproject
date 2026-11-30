@@ -55,6 +55,12 @@ public class BlogPageController {
         return ResponseEntity.ok().contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8)).body(html);
     }
 
+    /** 비공개 블로그 초대 링크 화면 (D-134). 주소의 code로 블로그를 확인하고 [참여하기]를 보인다. */
+    @GetMapping("/blog/{slug}/invite")
+    public String invite(@PathVariable String slug) {
+        return "forward:/invite.html";
+    }
+
     /** 머리 사진이 없는 블로그의 미리보기 그림. 볼 수 없는 블로그면 404 */
     @GetMapping("/blog/{slug}/og-image.png")
     public ResponseEntity<byte[]> ogImage(@PathVariable String slug, @RequestParam(required = false) String key) {

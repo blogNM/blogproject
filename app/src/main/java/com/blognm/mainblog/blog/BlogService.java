@@ -2,6 +2,7 @@ package com.blognm.mainblog.blog;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -328,6 +329,87 @@ public class BlogService {
         }
         blog.regenerateShareToken();
         return blog.getShareToken();
+    }
+
+    // ----- 비공개 블로그 초대 링크 (D-134). 권한은 컨트롤러의 @PreAuthorize가 먼저 확인한다. -----
+
+    /** 지금 살아 있는 초대 링크. 없거나 기간이 지났으면 token이 null. */
+    @Transactional(readOnly = true)
+    public InviteLink inviteLink(String slug) {
+        Blog blog = blogs.findBySlug(slug).filter(b -> !b.isClosed()).orElseThrow(BlogService::notFound);
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (blog.getInviteToken() == null || !blog.getInviteExpiresAt().isAfter(now)) {
+            return new InviteLink(null, null);
+        }
+        return new InviteLink(blog.getInviteToken(), blog.getInviteExpiresAt());
+    }
+
+    /** 새 초대 링크를 만든다. 이전 링크는 바로 막힌다. 비공개 블로그만. */
+    @Transactional
+    public InviteLink regenerateInvite(String slug) {
+        Blog blog = blogs.findBySlug(slug).filter(b -> !b.isClosed()).orElseThrow(BlogService::notFound);
+        if (blog.getVisibility() != Blog.Visibility.PRIVATE) {
+            throw ApiException.badRequest("NOT_PRIVATE", "초대 링크는 비공개 블로그에만 만들 수 있습니다.");
+        }
+        if (blog.getStatus() == Blog.Status.CLOSING) {
+            throw new ApiException(HttpStatus.CONFLICT, "BLOG_CLOSING", "폐쇄 예정인 블로그에는 초대할 수 없습니다.");
+        }
+        // DB의 DATETIME은 초 아래를 반올림하므로 미리 초 단위로 내려 둔다 (기간이 늘어나지 않게)
+        blog.regenerateInvite(LocalDateTime.now(clock).plus(props.inviteValidFor()).truncatedTo(ChronoUnit.SECONDS));
+        return new InviteLink(blog.getInviteToken(), blog.getInviteExpiresAt());
+    }
+
+    @Transactional
+    public void disableInvite(String slug) {
+        blogs.findBySlug(slug).filter(b -> !b.isClosed()).orElseThrow(BlogService::notFound).disableInvite();
+    }
+
+    /** 초대 링크를 연 사람에게 보여 줄 블로그 이름·소개. 링크가 틀리거나 지났으면 INVITE_INVALID(404). */
+    @Transactional(readOnly = true)
+    public InvitePreview invitePreview(String slug, String code, Long viewerId) {
+        Blog blog = validInvite(slug, code);
+        boolean member = viewerId != null && memberships.findByBlogIdAndMemberId(blog.getId(), viewerId)
+                .filter(BlogMembership::isActive).isPresent();
+        return new InvitePreview(blog.getSlug(), blog.getName(), blog.getDescription(), member);
+    }
+
+    /**
+     * 초대 링크로 들어오면 참여 방식(자유·승인제)과 상관없이 바로 멤버가 된다. 블로그장이나 멤버 관리 권한자가 링크를 준 것이
+     * 승인이기 때문이다. 강제 퇴장·블랙리스트·블로그장과 차단한 사이는 링크가 있어도 들어올 수 없다 (BLG-11, D-36).
+     */
+    @Transactional
+    public void acceptInvite(String slug, String code, long memberId) {
+        Blog blog = validInvite(slug, code);
+        if (blog.getStatus() == Blog.Status.CLOSING) {
+            throw new ApiException(HttpStatus.CONFLICT, "BLOG_CLOSING", "폐쇄 예정인 블로그에는 참여할 수 없습니다.");
+        }
+        members.findForUpdate(memberId);
+        Optional<BlogMembership> existing = memberships.findByBlogIdAndMemberId(blog.getId(), memberId);
+        if (existing.isPresent() && existing.get().isActive()) {
+            throw new ApiException(HttpStatus.CONFLICT, "ALREADY_MEMBER", "이미 이 블로그의 멤버입니다.");
+        }
+        sanctions.requireNotBlacklisted(blog.getId(), memberId);
+        if (existing.isPresent() && existing.get().getStatus() == BlogMembership.Status.KICKED) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "JOIN_BLOCKED", "이 블로그에는 참여할 수 없습니다.");
+        }
+        if (blocks.between(blog.getOwnerId(), memberId)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "JOIN_BLOCKED", "이 블로그에는 참여할 수 없습니다.");
+        }
+        addMember(blog.getId(), memberId, existing, LocalDateTime.now(clock));
+    }
+
+    private Blog validInvite(String slug, String code) {
+        return blogs.findBySlug(slug)
+                .filter(b -> !b.isClosed() && !b.isHidden() && b.getVisibility() == Blog.Visibility.PRIVATE)
+                .filter(b -> b.inviteMatches(code, LocalDateTime.now(clock)))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "INVITE_INVALID",
+                        "초대 링크가 맞지 않거나 기간이 지났습니다. 블로그장에게 새 링크를 받아 주세요."));
+    }
+
+    public record InviteLink(String token, LocalDateTime expiresAt) {
+    }
+
+    public record InvitePreview(String slug, String name, String description, boolean alreadyMember) {
     }
 
     // ----- 참여 신청 (BLG-04) -----

@@ -116,6 +116,19 @@
         </form>
       </section>
 
+      <section class="card" id="invite-section" hidden>
+        <h2 class="section-title">초대 링크</h2>
+        <p class="hint">비공개 블로그는 목록에 보이지 않고 참여 신청도 받지 않아요. 이 링크를 받은 회원은 승인 없이 바로 멤버가 돼요. 새로 만들면 이전 링크는 막혀요.</p>
+        <input id="invite-url" readonly aria-label="초대 링크" placeholder="아직 만든 링크가 없어요">
+        <p id="invite-expires" class="muted"></p>
+        <div class="actions">
+          <button id="invite-copy" type="button" hidden>복사</button>
+          <button id="invite-new" type="button" class="primary">새 링크 만들기</button>
+          <button id="invite-off" type="button" hidden>링크 끄기</button>
+        </div>
+        <p id="invite-message" class="error" role="alert"></p>
+      </section>
+
       <section class="card" id="requests-section" hidden>
         <h2 class="section-title">참여 신청</h2>
         <ul id="requests" class="plain-list"></ul>
