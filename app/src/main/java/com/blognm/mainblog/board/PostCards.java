@@ -19,6 +19,7 @@ import com.blognm.mainblog.post.MarkdownRenderer;
  * 메인 피드와 통합 검색이 함께 쓰는 글 카드 목록.
  * 공개 블로그(숨김·폐쇄 제외)의 정상 글만 나온다. 일부 공개·비공개 블로그의 글은 나오지 않는다 (004 Edge Cases).
  * 로그인한 회원에게는 서로 차단한 회원의 글을 빼고 보여준다 (SC-005, 추천안 #10 양방향).
+ * "관심 없음"으로 숨긴 회원이 쓴 글과 숨긴 블로그의 글도 뺀다 (SOC-08, D-123).
  */
 @Component
 public class PostCards {
@@ -49,6 +50,8 @@ public class PostCards {
                 AND NOT EXISTS (SELECT 1 FROM blocks bk
                                 WHERE (bk.blocker_id = :viewerId AND bk.blocked_id = p.author_id)
                                    OR (bk.blocker_id = p.author_id AND bk.blocked_id = :viewerId))
+                AND NOT EXISTS (SELECT 1 FROM member_mutes mu WHERE mu.member_id = :viewerId AND mu.muted_id = p.author_id)
+                AND NOT EXISTS (SELECT 1 FROM blog_mutes bu WHERE bu.member_id = :viewerId AND bu.blog_id = p.blog_id)
                 """;
     }
 
@@ -82,8 +85,11 @@ public class PostCards {
         Long total = knownTotal != null ? knownTotal
                 : jdbc.queryForObject("SELECT COUNT(*)" + countFrom + " WHERE " + where, params, Long.class);
         String from = postsAndBlogs + " JOIN members m ON m.id = p.author_id WHERE ";
-        params.addValue("size", pageSize).addValue("offset", (long) (current - 1) * pageSize);
-        List<Card> items = jdbc.query("""
+        long offset = (long) (current - 1) * pageSize;
+        params.addValue("size", pageSize).addValue("offset", offset);
+        // 글보다 뒤쪽 쪽(?page=1000000)은 읽을 것이 없으니 DB에 묻지 않는다 (큰 OFFSET으로 표를 훑게 하지 않기)
+        long known = total == null ? 0 : total;
+        List<Card> items = offset >= known ? new ArrayList<>() : jdbc.query("""
                 SELECT p.id, p.title, p.content_md, p.created_at, p.view_count, p.like_count, p.comment_count,
                        p.author_left, p.author_id, b.slug, b.name AS blog_name, b.theme_accent, m.nickname, m.status AS member_status, m.is_test,
                        (SELECT i.stored_name FROM images i WHERE i.post_id = p.id ORDER BY i.sort_order, i.id LIMIT 1) AS first_image
@@ -101,8 +107,7 @@ public class PostCards {
                                 : rs.getLong("author_id"),
                         shownTest(rs.getBoolean("author_left"), rs.getString("member_status"), rs.getBoolean("is_test"))));
         attachTags(items);
-        long count = total == null ? 0 : total;
-        return new Page(items, current, pageSize, (int) ((count + pageSize - 1) / pageSize), count);
+        return new Page(items, current, pageSize, (int) ((known + pageSize - 1) / pageSize), known);
     }
 
     private void attachTags(List<Card> items) {

@@ -87,13 +87,17 @@ class AdminTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("관리자 화면은 공지 편집기 때문에 인라인 style만 허용하고, 로그인 화면은 그대로 막는다 (D-106)")
+    @DisplayName("관리자 화면은 공지 편집기, 로그인 화면은 reCAPTCHA 때문에 인라인 style만 허용하고, 다른 화면은 그대로 막는다 (D-106, D-118)")
     void adminEditorCsp() throws Exception {
         Cookie admin = readyAdmin();
         getAs("/admin/index.html", admin).andExpect(status().isOk())
                 .andExpect(header().string("Content-Security-Policy", Matchers.containsString("style-src 'self' 'unsafe-inline';")))
-                .andExpect(header().string("Content-Security-Policy", Matchers.containsString("script-src 'self' https://challenges.cloudflare.com;")));
+                .andExpect(header().string("Content-Security-Policy", Matchers.containsString("script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/;")));
         getAs("/admin/login.html")
+                .andExpect(header().string("Content-Security-Policy", Matchers.containsString("style-src 'self' 'unsafe-inline';")));
+        getAs("/login.html")
+                .andExpect(header().string("Content-Security-Policy", Matchers.containsString("style-src 'self' 'unsafe-inline';")));
+        getAs("/index.html")
                 .andExpect(header().string("Content-Security-Policy", Matchers.containsString("style-src 'self';")));
     }
 
@@ -172,4 +176,20 @@ class AdminTest extends IntegrationTest {
         assertThat(logs("DELETE")).isEqualTo(1);
         assertThat(logs("RESTORE")).isEqualTo(1);
     }
+
+    @Test
+    @DisplayName("관리자가 로그아웃하면 그 전에 받은 관리자 토큰은 2시간이 남았어도 쓰지 못한다 (D-130)")
+    void logoutRevokesToken() throws Exception {
+        Cookie ready = readyAdmin();
+        getAs("/api/admin/stats", ready).andExpect(status().isOk());
+        clock.advance(Duration.ofSeconds(2));
+        postAs("/api/admin/auth/logout", "{}", ready).andExpect(status().isOk());
+        getAs("/api/admin/stats", ready).andExpect(status().isUnauthorized());
+
+        // 다시 로그인하면 된다
+        clock.advance(Duration.ofSeconds(2));
+        Cookie again = adminLogin("Admin5678!");
+        getAs("/api/admin/stats", again).andExpect(status().isOk());
+    }
+
 }

@@ -64,6 +64,18 @@ class PostTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("제목·본문의 욕설은 *로 가려서 저장하고, 욕설 태그는 받지 않는다 (D-125)")
+    void profanityIsMasked() throws Exception {
+        long id = write(writer, "food", "시발 맛집", "**존나** 맛있다");
+        getAs("/api/posts/" + id)
+                .andExpect(jsonPath("$.title").value("** 맛집"))
+                .andExpect(jsonPath("$.contentHtml").value("<p><strong>**</strong> 맛있다</p>\n"));
+        postAs("/api/blogs/food/posts", """
+                {"title":"태그","content":"본문","tags":["병신"]}""", writer)
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PROFANE_TAG"));
+    }
+
+    @Test
     @DisplayName("본문의 스크립트·이벤트 속성·javascript 링크·iframe·style은 서버가 걸러낸다 (US1-2)")
     void xssIsFiltered() throws Exception {
         long id = write(writer, "food", "XSS",
@@ -171,22 +183,31 @@ class PostTest extends IntegrationTest {
         for (String bad : new String[] {"#w=55", "#w=100", "#w=5", "#w=60x", "#x", "#w=60\"onerror=", "#"}) {
             assertThat(MarkdownRenderer.keepOnlyWidthMark(id + bad)).as(bad).isEqualTo(id);
         }
+        // 이 사이트 사진 주소 모양이 아니면 지운다. "/uploads/../api/..."처럼 다른 주소를 읽는 사람마다 부르게 하지 못한다
+        for (String bad : new String[] {"/uploads/../api/posts/1", "/uploads/%2e%2e/api/search?q=x",
+                "/uploads/" + id.substring(9) + "?x=1", "/img/guides/../../api/me", "/img/releases/v1.0.0/a.png?q"}) {
+            assertThat(renderer.toSafeHtml("![a](" + bad + ")")).as(bad).doesNotContain("<img");
+        }
+        assertThat(renderer.toSafeHtml("![a](/img/releases/v1.15.0/link.png)"))
+                .contains("src=\"/img/releases/v1.15.0/link.png\"");
+        assertThat(renderer.toSafeHtml("![a](/img/guides/theme-new.png#w=50)"))
+                .contains("src=\"/img/guides/theme-new.png#w=50\"");
         // 사진 문법은 크기 표시가 붙어도 글자 수에 넣지 않는다
         assertThat(PostRules.contentLength("![a](" + id + "#w=30)가")).isEqualTo(1);
     }
 
     @Test
-    @DisplayName("제목 1~30자, 본문 1000자(사진 문법은 빼고 셈), 태그 10개. 태그는 #·공백 정리 후 소문자 하나로")
+    @DisplayName("제목 1~30자, 본문 3000자(사진 문법은 빼고 셈), 태그 10개. 태그는 #·공백 정리 후 소문자 하나로")
     void inputRules() throws Exception {
         postAs("/api/blogs/food/posts", """
                 {"title":"%s","content":"본문"}""".formatted("가".repeat(31)), writer)
                 .andExpect(jsonPath("$.code").value("INVALID_TITLE"));
         postAs("/api/blogs/food/posts", """
-                {"title":"제목","content":"%s"}""".formatted("가".repeat(1001)), writer)
+                {"title":"제목","content":"%s"}""".formatted("가".repeat(PostRules.CONTENT_MAX + 1)), writer)
                 .andExpect(jsonPath("$.code").value("CONTENT_TOO_LONG"));
         postAs("/api/blogs/food/posts", """
                 {"title":"제목","content":"%s![사진](/uploads/00000000-0000-0000-0000-000000000000)"}"""
-                .formatted("가".repeat(1000)), writer).andExpect(status().isOk());
+                .formatted("가".repeat(PostRules.CONTENT_MAX)), writer).andExpect(status().isOk());
         postAs("/api/blogs/food/posts", """
                 {"title":"제목","content":"본문","tags":["a","b","c","d","e","f","g","h","i","j","k"]}""", writer)
                 .andExpect(jsonPath("$.code").value("TOO_MANY_TAGS"));

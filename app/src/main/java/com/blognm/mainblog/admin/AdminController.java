@@ -50,14 +50,18 @@ public class AdminController {
 
     @PostMapping("/auth/login")
     public Map<String, Boolean> login(@RequestBody LoginBody body, HttpServletRequest request, HttpServletResponse response) {
-        AdminAccountService.Login login = accounts.login(body.loginId(), body.password(), body.turnstileToken(),
+        AdminAccountService.Login login = accounts.login(body.loginId(), body.password(), body.captchaToken(),
                 ClientIp.of(request));
         cookies.writeAdmin(response, login.token());
         return Map.of("mustChangePassword", login.mustChangePassword());
     }
 
     @PostMapping("/auth/logout")
-    public Map<String, Boolean> logout(HttpServletResponse response) {
+    public Map<String, Boolean> logout(@AuthenticationPrincipal AdminPrincipal me, HttpServletResponse response) {
+        // 쿠키만 지우면 복사해 둔 토큰이 2시간 동안 남으므로 서버에서도 무효로 한다 (D-130)
+        if (me != null) {
+            accounts.logout(me.adminId());
+        }
         cookies.clearAdmin(response);
         return Map.of("loggedOut", true);
     }
@@ -242,7 +246,7 @@ public class AdminController {
         return s;
     }
 
-    public record LoginBody(String loginId, String password, String turnstileToken) {
+    public record LoginBody(String loginId, String password, String captchaToken) {
     }
 
     public record PasswordBody(String currentPassword, String newPassword) {

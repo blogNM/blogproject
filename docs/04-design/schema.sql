@@ -52,6 +52,23 @@ CREATE TABLE email_verifications (
   CONSTRAINT ck_email_verifications_purpose CHECK (purpose IN ('SIGNUP', 'PASSWORD_RESET'))
 ) COMMENT '이메일 인증번호. 쓰거나 만료되면 바로 삭제 (USR-02·06, SEC-05)';
 
+CREATE TABLE email_daily_sends (
+  email VARCHAR(255) NOT NULL COMMENT '소문자. 회원과 연결하지 않음 (가입 전 이메일도 셈)',
+  purpose VARCHAR(20) NOT NULL COMMENT 'SIGNUP 또는 PASSWORD_RESET',
+  send_date DATE NOT NULL COMMENT '한국 날짜',
+  sent_count INT NOT NULL COMMENT '그날 보낸 인증번호 수. 하루 10번까지',
+  PRIMARY KEY (email, purpose, send_date),
+  KEY idx_email_daily_sends_date (send_date)
+) COMMENT '이메일별 하루 인증번호 발송 수. 지난 날짜는 새벽에 삭제 (V22, D-130)';
+
+CREATE TABLE rate_limit_buckets (
+  bucket_key VARCHAR(191) NOT NULL COMMENT '무엇을 누가: login:IP, comment:회원번호 같은 꼴',
+  window_end BIGINT NOT NULL COMMENT '이 창이 끝나는 시각 (epoch 밀리초)',
+  request_count INT NOT NULL COMMENT '이 창에서 들어온 요청 수 (막힌 요청도 셈)',
+  PRIMARY KEY (bucket_key),
+  KEY idx_rate_limit_buckets_end (window_end)
+) COMMENT '요청 제한 횟수. 서버 두 대가 함께 셈, 끝난 창은 매시 삭제 (V23, D-83)';
+
 CREATE TABLE email_find_tokens (
   id BIGINT NOT NULL AUTO_INCREMENT,
   member_id BIGINT NOT NULL COMMENT '대상 회원',
@@ -291,7 +308,8 @@ CREATE TABLE posts (
   author_id BIGINT NOT NULL COMMENT '작성자',
   category_id BIGINT NULL COMMENT '없을 수 있음',
   title VARCHAR(30) NOT NULL COMMENT '1~30자',
-  content_md TEXT NOT NULL COMMENT '마크다운 원문, 최대 1000자',
+  content_md TEXT NOT NULL COMMENT '마크다운 원문, 최대 3000자(공백 포함, D-121)',
+  content_text MEDIUMTEXT NULL COMMENT '검색용 본문 글자 (마크다운·HTML을 걷어 냄, V24, D-133)',
   is_notice BOOLEAN NOT NULL DEFAULT FALSE COMMENT '블로그 공지',
   author_left BOOLEAN NOT NULL DEFAULT FALSE COMMENT '블로그 탈퇴·강퇴로 "탈퇴한 계정" 표시 (D-33)',
   status VARCHAR(20) NOT NULL DEFAULT 'NORMAL',
@@ -306,6 +324,7 @@ CREATE TABLE posts (
   KEY idx_posts_blog_created (blog_id, status, created_at),
   KEY idx_posts_status_created (status, created_at),
   FULLTEXT KEY ft_posts_title (title) WITH PARSER ngram,
+  FULLTEXT KEY ft_posts_title_content (title, content_text) WITH PARSER ngram,
   CONSTRAINT ck_posts_status CHECK (status IN ('NORMAL', 'HIDDEN', 'DELETED')),
   CONSTRAINT ck_posts_deleted_by CHECK (deleted_by IN ('AUTHOR', 'OWNER', 'ADMIN')),
   CONSTRAINT fk_posts_blog FOREIGN KEY (blog_id) REFERENCES blogs (id),
@@ -384,8 +403,9 @@ CREATE TABLE post_views (
   viewer_key VARCHAR(100) NOT NULL COMMENT '회원 번호 또는 비회원 식별값',
   view_date DATE NOT NULL,
   PRIMARY KEY (post_id, viewer_key, view_date),
+  KEY idx_post_views_date (view_date),
   CONSTRAINT fk_post_views_post FOREIGN KEY (post_id) REFERENCES posts (id)
-) COMMENT '조회 기록. 같은 사람·같은 날·같은 글은 한 번 (BRD-11, D-77)';
+) COMMENT '조회 기록. 같은 사람·같은 날·같은 글은 한 번. 어제보다 오래된 것은 매일 지움 (BRD-11, D-77)';
 
 CREATE TABLE recent_searches (
   id BIGINT NOT NULL AUTO_INCREMENT,
@@ -428,6 +448,24 @@ CREATE TABLE blocks (
   CONSTRAINT fk_blocks_blocker FOREIGN KEY (blocker_id) REFERENCES members (id),
   CONSTRAINT fk_blocks_blocked FOREIGN KEY (blocked_id) REFERENCES members (id)
 ) COMMENT '차단 (SOC-05, D-36)';
+
+CREATE TABLE member_mutes (
+  member_id BIGINT NOT NULL COMMENT '숨긴 회원',
+  muted_id BIGINT NOT NULL COMMENT '숨겨진 회원',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (member_id, muted_id),
+  CONSTRAINT fk_member_mutes_member FOREIGN KEY (member_id) REFERENCES members (id) ON DELETE CASCADE,
+  CONSTRAINT fk_member_mutes_muted FOREIGN KEY (muted_id) REFERENCES members (id) ON DELETE CASCADE
+) COMMENT '관심 없는 회원 (SOC-08, D-123)';
+
+CREATE TABLE blog_mutes (
+  member_id BIGINT NOT NULL COMMENT '숨긴 회원',
+  blog_id BIGINT NOT NULL COMMENT '숨겨진 블로그',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (member_id, blog_id),
+  CONSTRAINT fk_blog_mutes_member FOREIGN KEY (member_id) REFERENCES members (id) ON DELETE CASCADE,
+  CONSTRAINT fk_blog_mutes_blog FOREIGN KEY (blog_id) REFERENCES blogs (id) ON DELETE CASCADE
+) COMMENT '관심 없는 블로그 (SOC-08, D-123)';
 
 CREATE TABLE reports (
   id BIGINT NOT NULL AUTO_INCREMENT,
@@ -500,6 +538,7 @@ CREATE TABLE admins (
   name VARCHAR(50) NOT NULL,
   must_change_password BOOLEAN NOT NULL DEFAULT TRUE COMMENT '임시 비밀번호면 TRUE. 바꾸기 전에는 다른 기능 못 씀 (V7, 추천안 #16)',
   password_changed_at DATETIME NULL COMMENT '이전에 받은 관리자 로그인 무효 (V7)',
+  tokens_revoked_at DATETIME NULL COMMENT '로그아웃한 시각. 이전에 받은 관리자 로그인 무효 (V22, D-130)',
   created_by BIGINT NULL COMMENT '만든 관리자. 첫 관리자(환경변수)는 NULL (V7)',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   last_login_at DATETIME NULL,

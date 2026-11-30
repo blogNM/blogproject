@@ -5,30 +5,193 @@
 - **분류**: 기능(새로 생긴 것) · 화면(디자인·문구) · 수정(버그) · 설정(환경·빌드) · 문서
 - 한 줄에 무엇이 바뀌었는지 사람이 알아볼 수 있게 쓰고, 근거(요구사항 ID, D-번호)와 PR 번호를 붙입니다.
 
+## 2026-11-30
+
+### 개인정보 처리방침 새 문구 (D-112)
+
+- **화면** 개인정보 처리방침(`privacy.html`)을 김채림님이 준 초안으로 바꿈: 처리 항목·목적·보유 기간·제3자 제공·위탁·국외 이전·파기·권리·안전 조치·쿠키·보호책임자·구제 기관·변경 13개 항목을 표로. 서비스 이름은 Creat_, 블로그 방문 기록(항목·목적·400일 보관)을 넣고, 없는 문의 화면 대신 보호책임자 메일로, 블랙리스트는 이메일·전화번호 해시로 맞춤 (D-112, 김채림 요청, #53)
+- **화면** 10월 초안 뒤 바뀐 것을 맞춤: 사람 확인은 Cloudflare Turnstile 대신 Google reCAPTCHA(D-118), 매일 백업을 GitHub Actions 보관함에 14일 두는 것(D-129)을 위탁·국외 이전에 넣음. 시행일 2026-11-30 (#53)
+
+## 2026-11-29
+
+### 글 본문까지 검색 (D-133)
+
+- **기능** 통합 검색의 글 탭이 제목과 함께 본문도 찾음. 사진 주소·마크다운 문법은 빼고 보이는 글자만 찾음 (BRD-08, D-133, 김채림 요청, #74)
+- **기능** 관련도순에서 검색어가 제목에 든 글을 먼저 보여 줌
+- **화면** 본문에서 찾은 글은 카드 요약을 본문 첫머리 대신 찾은 곳 앞뒤로 보여 줌. 검색창 안내 "블로그·글 제목·본문·태그·닉네임", 결과 줄 "글 제목·본문에서 …"
+- **기능** 이미 있는 글은 서버가 뜰 때 검색 글자를 채움 (`PostSearchTextBackfill`)
+- **설정** DB 마이그레이션 `V24__post_search_text.sql`: `posts.content_text` 칸과 `ft_posts_title_content` 색인, 사용 방법 "검색" 안내 문구
+- **문서** D-133, spec 004 BRD-08·Clarifications, specs/README·docs/README·CLAUDE.md 결정 번호, schema.sql·ERD
+
+## 2026-11-23
+
+### 요청 제한을 서버 두 대가 함께 세기 (D-83)
+
+- **수정** 로그인·인증번호 메일·댓글·좋아요·사진 올리기 등의 요청 제한 횟수를 서버 메모리 대신 MySQL 표 `rate_limit_buckets`에서 셈. 서버 두 대가 따로 세어 한도가 최대 2배로 느슨하던 것을 막음 (D-83, 김채림 결정)
+- **수정** 틀린 비밀번호처럼 요청이 실패로 되돌려져도 센 횟수는 남음 (D-83)
+- **기능** 창이 끝난 요청 제한 줄을 매시 7분에 지우는 정리 작업 (D-83)
+- **설정** DB 변경 V23(`rate_limit_buckets`). 환경변수 `RATE_LIMIT_STORE`(기본 `db`, `memory`면 서버 메모리)
+- **문서** D-83, 헌법 V "확인 필요" 정리, spec 001 Clarifications·plan, ERD·schema.sql, D-111·롤링배포 안내, specs/README·docs/README·CLAUDE.md 결정 번호. 테스트: 두 서버 동시 200번에 10번만 통과, 되돌려져도 남는 횟수, 끝난 줄 정리
+
+## 2026-11-18
+
+### 사진 흘려보내기, 쓰지 않는 미리보기 정리, 테스트 보강 (D-132)
+
+- **수정** 사진(`/uploads/…`)을 통째로 메모리에 읽지 않고 흘려 보냄. 브라우저가 1년 동안 다시 받지 않고(immutable), 다시 물으면 304 (D-132, 김채림 요청)
+- **기능** 어느 글에도 없는 링크의 미리보기와 썸네일을 30일 뒤 새벽 정리에서 지움 (D-132)
+- **설정** 환경변수 `LINK_PREVIEW_UNUSED_KEEP`(기본 30d)
+- **문서** [DB-마이그레이션-규칙.md](docs/05-guides/DB-마이그레이션-규칙.md): 롤링 배포 중 DB 구조는 "늘리고 → 나중에 줄이기"
+- **문서** 테스트 추가: 요청 제한기, 링크 미리보기 시간 상한, 닫힌 블로그 완전 삭제, 쓰지 않는 미리보기 정리, 사진 304
+- **문서** D-132, spec 004 Clarifications, specs/README·docs/README·CLAUDE.md 결정 번호
+
+### 링크 미리보기 저장 뒤에, 댓글 나눠 불러오기 (D-131)
+
+- **수정** 글 저장 버튼이 링크 미리보기를 기다리지 않음. 미리보기는 저장 뒤 서버가 따로 받고, 다 받은 뒤 글을 다시 열면 카드로 보임 (D-131, 김채림 요청)
+- **기능** 글 화면 댓글을 50개씩 불러오고 아래 [댓글 더 보기]로 이어 봄. 답글은 그 댓글과 함께 옴. 알림으로 들어온 댓글은 찾을 때까지 더 불러옴 (D-131)
+- **설정** 댓글 목록 API가 `{comments, hasMore, total}`을 주고 `page`를 받음. 환경변수 `BOARD_COMMENT_PAGE_SIZE`(기본 50), `LINK_PREVIEW_BACKGROUND`(기본 true)
+- **문서** D-131, spec 004 Clarifications, specs/README·docs/README·CLAUDE.md 결정 번호
+
+### 인증번호 하루 총량, 소셜 자동 연결 알림, 관리자 로그아웃 (D-130)
+
+- **기능** 가입·비밀번호 찾기 인증번호를 이메일 한 곳에 하루 10번까지 보냄(`MAIL_DAILY_LIMIT`). 1분마다 새 번호를 받아 계속 맞혀 보거나 남에게 메일 폭탄을 보내던 틈을 막음. 서버 두 대가 함께 세도록 DB에 셈 (D-130, 김채림 요청)
+- **기능** 구글·네이버·카카오 계정이 같은 이메일 회원에 자동으로 연결되면 그 이메일로 알림 메일을 보냄 (D-130)
+- **수정** 관리자가 로그아웃하면 그 전에 받은 관리자 로그인을 서버에서도 무효로 함. 전에는 쿠키만 지워 복사해 둔 토큰이 2시간 동안 남았음 (D-130)
+- **설정** DB 마이그레이션 `V22__email_daily_sends_admin_logout.sql`: `email_daily_sends` 표, `admins.tokens_revoked_at` 칸. 환경변수 `RATE_MAIL_PER_EMAIL_PER_DAY`(기본 10)
+- **문서** D-130, spec 001·005 Clarifications, specs/README·docs/README·CLAUDE.md 결정 번호, schema.sql·ERD
+
+### 매일 백업 (D-129)
+
+- **설정** 워크플로 "매일 백업"(`.github/workflows/backup.yml`): 매일 새벽 5:10(한국 시간) 서버에서 DB를 떠서 Actions 보관함에 14일 보관. 올린 사진은 일요일과 손으로 돌릴 때 함께 (D-129, 김채림 요청)
+- **설정** 서버 백업 스크립트 `app/deploy/backup.sh`: 덤프가 끝까지 써졌는지 확인, 서버에는 최근 14개(`BACKUP_KEEP_DAILY`)만
+- **설정** 선택 시크릿 `BACKUP_PASSWORD`(넣으면 백업 파일 암호화), 선택 변수 `BACKUP_RETENTION_DAYS`(기본 14)
+- **수정** 배포 때 오래된 백업을 지울 때 배포 백업(`before-*`)만 세고 매일 백업은 건드리지 않음
+- **문서** D-129, [백업-복구.md](docs/05-guides/백업-복구.md) 백업 받기·되돌리기, spec 001 Clarifications, specs/README·docs/README·CLAUDE.md 결정 번호
+
+## 2026-10-16
+
+### 점검 뒤 보완 (v1.15.2, D-128)
+
+- **수정** 가입·비밀번호 찾기 인증번호를 한꺼번에 많이 보내 5번 제한을 넘어 맞혀 볼 수 있던 틈을 막음. 맞혀 볼 때 행을 잠그고 셈 (D-128, 김채림 요청, #70)
+- **수정** 인증번호 메일을 DB 저장이 끝난 뒤에 보냄 (저장이 실패하면 메일도 안 감)
+- **수정** 링크 미리보기: 한 번 요청은 본문까지 3초 안에, 글 하나 저장에 모두 합쳐 8초까지. 본문을 천천히 보내는 사이트가 서버를 붙잡지 못함
+- **수정** 링크 미리보기는 https로만 받음. http 링크는 https로 바꿔 받아 보고, 안 되면 글자 링크로 둠 (DNS rebinding 막기)
+- **수정** 링크 미리보기 썸네일도 사진 올리기 횟수(1분 30장)에 셈
+- **기능** 사진 가로×세로 5000만 화소까지 (`IMAGE_TOO_BIG`). 파일은 작아도 크게 적힌 사진이 읽는 사람 브라우저를 멈추게 하지 못함
+- **수정** 본문 사진 주소는 `/uploads/{UUID}`·`/img/releases`·`/img/guides` 파일 모양만 받음 (`/uploads/../api/...`로 조회수·검색어 바꾸기 막기)
+- **수정** "관심 없음"으로 비공개·링크 공개·숨김 블로그를 숨겨 보며 있는지·이름을 알아내던 틈을 막음 (404)
+- **수정** 좋아요를 동시에 눌러 숫자만 올라가던 일을 막음
+- **수정** 글·블로그 수보다 뒤쪽 쪽 번호는 DB에 묻지 않고 빈 목록
+- **수정** 새벽 정리: 알림 5000개씩 나눠 지우기, 닫힌 블로그는 하나씩 따로 정리, 사진 파일 하나를 못 지워도 계속
+- **기능** 어제보다 오래된 글 조회 기록(`post_views`)을 매일 04:20에 지움
+- **설정** DB 마이그레이션 `V21__post_views_date_index.sql`: `post_views.view_date` 색인
+- **설정** 환경변수 `LINK_PREVIEW_COLLECT_BUDGET`(기본 8s), `UPLOAD_MAX_PIXELS`(기본 50000000)
+- **설정** 배포할 때마다 DB 백업(`~/creat-blog/backups`, 최근 14개, `BACKUP_KEEP`). `reset_db=reset`은 백업이 되어야만 지움. 컨테이너 로그 20MB×5개까지
+- **설정** PR마다 자동 테스트 워크플로 `.github/workflows/test.yml`
+- **문서** D-128, spec 001·003·004 Clarifications, specs/README·docs/README·CLAUDE.md 결정 번호, schema.sql·ERD
+- **문서** [v1.15.2 릴리스 노트](docs/releases/v1.15.2.md), docs/README 릴리스 목록
+
+### 보안 보강 (v1.15.1, D-127)
+
+- **수정** 로그인 뒤 돌아갈 주소(`login.html?next=`)에 탭·줄바꿈을 섞어(`/%09/evil.com`) 다른 사이트로 보낼 수 있던 틈을 막음. 주소를 실제로 풀어 출처를 비교 (D-127, 김채림 요청, #68)
+- **기능** 로그인한 채로 지금 비밀번호를 맞혀 보는 일(비밀번호 변경·탈퇴·관리자 비밀번호 변경)을 회원·관리자마다 1시간에 10번까지 (D-127)
+- **기능** 사진 올리기를 회원마다 1분에 30장까지 (D-127)
+- **수정** 관리자 로그인에서 없는 아이디도 있는 아이디와 같은 시간이 걸리게 함 (아이디 추측 막기, D-127)
+- **설정** 보안 헤더 `Permissions-Policy`(카메라·마이크·위치·결제 등 끔), `Cross-Origin-Opener-Policy: same-origin` 추가 (D-127)
+- **수정** 링크 미리보기가 NAT64(`64:ff9b::/96`)·6to4(`2002::/16`) 주소 속 내부망 IPv4도 거절 (SSRF, D-127)
+- **설정** 환경변수 `RATE_PASSWORD_CHECK_PER_HOUR`(기본 10), `RATE_UPLOAD_PER_MINUTE`(기본 30)
+- **문서** D-127, spec 001·004 Clarifications, specs/README·docs/README·CLAUDE.md 결정 번호
+- **문서** [v1.15.1 릴리스 노트](docs/releases/v1.15.1.md), docs/README 릴리스 목록
+
+### 소셜 로그인으로 처음 오면 연결·가입 먼저 고르기 (v1.15.0, D-126)
+
+- **기능** 구글·네이버·카카오로 처음 로그인하면 "이미 Creat_ 계정이 있어요(연결)" / "처음이에요, 새로 가입할게요"를 먼저 고름 (D-126, 김채림 요청, #66)
+- **기능** 연결: 쓰던 계정의 이메일·비밀번호를 로그인과 같은 잠금·사람 확인으로 확인하고 소셜 계정을 연결. 이메일이 달라도 됨. 같은 회사의 다른 계정이 이미 연결된 회원에는 덮어쓰지 않음(`PROVIDER_TAKEN`). `POST /api/auth/social/link`
+- **기능** 새로 가입할 때 비밀번호(8~15자, 영문·숫자·특수문자)도 정함. 소셜 회원도 이메일 로그인과 비밀번호 찾기를 쓸 수 있음
+- **화면** 소셜 가입 화면에 고르는 두 칸과 "← 다른 방법 고르기", 비밀번호 찾기 화면에 "구글·네이버·카카오로 가입했다면 그 계정의 이메일을 넣어 주세요" 안내
+- **문서** D-126, D-103 후속 한 줄, spec 001 Clarifications, specs/README·docs/README·CLAUDE.md 결정 번호
+- **문서** [v1.15.0 릴리스 노트](docs/releases/v1.15.0.md)와 화면 캡처(`static/img/releases/v1.15.0/`), docs/README 릴리스 목록
+
 ## 2026-10-15
 
-### 개인정보 처리방침 새 문구
+### 욕설 자동 거르기 (v1.14.0, D-125)
 
-- **화면** 개인정보 처리방침(`privacy.html`)을 김채림님이 준 초안으로 바꿈: 처리 항목·목적·보유 기간·제3자 제공·위탁·국외 이전(Gmail, Turnstile)·파기·권리·안전 조치·쿠키·보호책임자·구제 기관·변경 13개 항목을 표로. 서비스 이름은 Creat_, 블로그 방문 기록(항목·목적·400일 보관)을 넣고, 없는 문의 화면 대신 보호책임자 메일로, 블랙리스트는 이메일·전화번호 해시로 맞춤. 시행일 2026-10-15 (D-112, 김채림 요청)
+- **기능** 글 제목·본문과 댓글의 욕설을 저장할 때 글자 수만큼 `*`로 가림. 저장은 막지 않음. 글자 사이 기호·숫자(시1발)도 찾고, 띄어쓰기를 넘어서는 찾지 않음. 링크·사진 주소는 그대로 (D-125, 김채림 요청)
+- **기능** 욕설이 든 닉네임(가입·소셜 가입·내 정보 수정·중복 확인)과 글 태그는 받지 않음: `PROFANE_NICKNAME`, `PROFANE_TAG` (D-125)
+- **설정** 욕설 목록 `app/src/main/resources/profanity/words.txt`(한국어·영어)와 걸리면 안 되는 말 `allow.txt`
+- **문서** D-125, spec 001·004 Clarifications, specs/README·docs/README·CLAUDE.md 결정 번호, [v1.14.0 릴리스 노트](docs/releases/v1.14.0.md)
+
+### 관심 없음: 회원·블로그를 나에게만 숨기기 (v1.13.0, D-123)
+
+- **기능** 회원 프로필과 블로그 홈에 [관심 없음] 버튼. 누르면 그 회원의 글, 그 블로그의 글과 블로그 카드가 나에게만 메인 피드·통합 검색·블로그 목록에서 빠짐. 상대에게 알리지 않고, 직접 들어가면 그대로 보임. 숨기면 내 팔로우·구독은 풀림 (SOC-08, D-123, 김채림 요청)
+- **화면** 내 정보에 "관심 없음" 칸: 숨긴 회원·블로그 목록과 [풀기] 버튼
+- **화면** 메인 피드·통합 검색 글 카드 오른쪽 위 ⋮ 메뉴: "이 회원 관심 없음", "이 블로그 관심 없음". 고르면 바로 목록에서 빠짐 (로그인했을 때만, 김채림 요청)
+- **설정** DB 마이그레이션 `V20__mutes.sql`: `member_mutes`, `blog_mutes` 테이블
+- **문서** D-123, spec 003 SOC-08·Key Entities·Clarifications, specs/README·docs/README·CLAUDE.md 결정 번호, schema.sql·ERD
+- **문서** [v1.13.0 릴리스 노트](docs/releases/v1.13.0.md)와 화면 캡처(`static/img/releases/v1.13.0/`), docs/README 릴리스 목록
+
+### 본문 최대 글자 수를 공백 포함 3,000자로 (v1.12.1, D-121)
+
+- **기능** 글 본문 최대 글자 수 1000자 → **공백 포함 3,000자**. 세는 기준(사진 문법·색 표시·체크박스 표시는 빼고 셈)은 그대로 (D-121, 김채림 요청)
+- **화면** 글쓰기 화면 아래 글자 수를 "공백 포함 N / 3,000자 · 공백 제외 M자"로 함께 보여 줌. 넘쳤을 때 안내도 "공백 포함 3,000자"로 (D-121)
+- **설정** 마이그레이션 `V19__guide_post_length.sql`: 사용 방법 "글 쓰기" 안내의 "본문은 1000자까지예요"를 새 값으로. 테스트 데이터의 "꽉 채운 글"도 3000자로
+- **문서** D-121, spec 004 6.6 표와 Clarifications, specs/README·docs/README·CLAUDE.md 결정 번호, schema.sql·ERD 칸 설명, 테스트-데이터.md
+- **문서** [v1.12.1 릴리스 노트](docs/releases/v1.12.1.md)와 고치기 전·후 캡처(`static/img/releases/v1.12.1/`), docs/README 릴리스 목록
+
+### 버전 번호를 올라간 순서대로 바꿈
+
+- **문서** 릴리스 번호를 사이트·깃허브에 올라간 순서대로 바꿈: 위쪽 메뉴 프로필 사진 v1.11.0 → **v1.9.0**, 다크모드 v1.9.0 → **v1.10.0**, 코드 블럭 입력·언어별 색 v1.10.0 → **v1.11.0**, 로봇 확인 reCAPTCHA v1.10.1 → **v1.11.1**. 코드 블럭 ⋮ 메뉴는 v1.12.0 그대로. `docs/releases/`·`static/img/releases/` 이름과 아래 항목의 번호도 함께 바꿈 (김채림 요청)
+- **설정** 워크플로 "릴리스 지우기"(`.github/workflows/release-delete.yml`): 적은 버전의 깃허브 릴리스와 태그를 지움. 옛 번호 릴리스를 지우고 새 번호로 다시 만드는 데 씀. 사이트 공지는 건드리지 않음
+- **설정** DB 마이그레이션 `V18__renumber_release_notices.sql`: 이미 올라간 사이트 공지 4건의 제목 번호만 바꿈. 공지 글·올린 시각·알림은 그대로, 알림을 다시 보내지 않음
+
+### 코드 블럭 ⋮ 메뉴 (v1.12.0, D-120)
+
+- **기능** 글쓰기 코드 블럭에 마우스를 올리거나 커서가 들어가면 오른쪽 위에 "언어 이름 ⋮" 버튼. 누르면 복사·잘라내기·삭제·언어 ▸·기본 언어 ▸ 메뉴 (D-120, 김채림 요청)
+- **기능** 코드 블럭 마지막 줄에서 엔터를 두 번 치면 블럭 밖(아래 문단)으로 나감 (D-120, 김채림 요청)
+- **수정** 코드 블럭 안에서 [코드블럭] 도구를 누르면 아무 일도 없던 것: 그 아래에 새 코드 블럭을 만들어 여러 개를 이어 넣을 수 있음 (D-120, 김채림 요청)
+- **기능** 기본 언어: 고르면 이제부터 새로 넣는 빈 코드 블럭에 그 언어가 붙음. 이 브라우저에만 저장(`creat.codeBlockLanguage`) (D-120)
+- **화면** 언어 목록을 java·cpp 같은 소문자 이름 대신 Java·C++·C# 같은 보이는 이름으로, 맨 위 "일반 텍스트"(언어 없음). Toast UI의 언어 입력 칸은 숨김 (D-120)
+- **문서** D-120, spec 004 Clarifications, CLAUDE.md·docs/README·specs/README 결정 번호와 목록, [v1.12.0 릴리스 노트](docs/releases/v1.12.0.md)와 고치기 전·후 캡처(`static/img/releases/v1.12.0/`)
+
+### 위쪽 메뉴 내 프로필 사진과 로그인 화면 다크모드 버튼 (v1.9.0, D-119)
+
+- **화면** 로그인한 위쪽 메뉴: "내 블로그 · 내 활동 · OO님 · 로그아웃" 글자 대신 오른쪽 끝에 내 프로필 사진(없으면 닉네임 첫 글자). 누르면 이름(내 활동으로 가는 링크)·내 블로그·내 정보·로그아웃 메뉴가 열리고, 바깥을 누르거나 Esc로 닫힘 (D-119, 김채림 요청)
+- **기능** 로그인·가입·소셜 가입 화면 오른쪽 위에 다크모드 달·해 버튼 (`layout.js`가 `main.auth-page` 화면에 붙임, D-116, D-119, 김채림 요청)
+- **기능** `/api/me`가 프로필 사진 주소 `imageUrl`도 줌. 내 정보 화면에서 닉네임·사진을 바꾸면 위쪽 사진·이름도 바로 바뀜 (SOC-03, D-119)
+- **문서** D-119, spec 001 Clarifications, CLAUDE.md·docs/README·specs/README 결정 번호와 목록, [v1.9.0 릴리스 노트](docs/releases/v1.9.0.md)와 고치기 전·후 캡처(`static/img/releases/v1.9.0/`)
+- **설정** 테스트: `AccountTest.meShowsProfileImage`
+
+### 로봇 확인을 Google reCAPTCHA로 (v1.11.1, D-118)
+
+- **설정** 배포가 앞이 `RECAPTCHAR_`인 시크릿 이름(`RECAPTCHAR_SITE_KEY`·`RECAPTCHAR_SECRET_KEY`·`RECAPTCHAR_ID`·`RECAPTCHAR_PASSWORD` 등)도 읽음 (D-118, 김채림이 넣은 이름)
+- **기능** 로봇 확인을 Cloudflare Turnstile에서 Google reCAPTCHA v2 체크박스("로봇이 아닙니다")로 바꿈. 보이는 때(계정마다 3번, 같은 IP 1시간 5번)와 잠금(5번 5분)은 그대로, 관리자 로그인도 같음. Turnstile 코드는 지움 (D-118, 김채림 요청)
+- **설정** 키 `RECAPTCHA_SITE_KEY`·`RECAPTCHA_SECRET_KEY`(GitHub Actions secrets → `deploy.sh` → `secrets.env`). `RECAPTCHA_ID`·`RECAPTCHA_PASSWORD` 등 다른 이름도 읽음. 없으면 Google v2 테스트 키로 뜨고 서버 로그에 경고. `TURNSTILE_*`는 더 읽지 않음 (D-118)
+- **설정** CSP: reCAPTCHA 주소(`www.google.com/recaptcha/`, `www.gstatic.com/recaptcha/`, `recaptcha.google.com/recaptcha/`)만 열고 Cloudflare는 뺌. 회원·관리자 로그인 화면은 reCAPTCHA 상자 때문에 인라인 style 허용 (D-118)
+- **기능** API 이름: 로그인 요청 `turnstileToken` → `captchaToken`, 응답·`/api/auth/login-config`의 `turnstileSiteKey` → `captchaSiteKey`. 화면 `js/turnstile.js` → `js/captcha.js`, 다크모드면 상자도 어둡게
+- **문서** D-118, spec 001·005 Clarifications, CLAUDE.md·docs/README·specs/README 결정 번호와 목록, [도커-배포.md](docs/05-guides/도커-배포.md#로봇-확인-실제-키-넣기-d-118) 키 만드는 법, [로컬-실행.md](docs/05-guides/로컬-실행.md), 릴리스 노트 [v1.11.1](docs/releases/v1.11.1.md)
+- **설정** 테스트: `LoginTest`·`AdminTest`(로그인 화면 CSP)·`OgTagTest`를 새 이름과 CSP에 맞춤
+
+### 메일 로그인 실패 원인 기록
+
+- **수정** 메일 서버가 로그인을 거절하면 서버 기록에 메일 서버의 답(예: Gmail `535 5.7.8 Username and Password not accepted`)을 함께 남김. 받는 사람·인증번호는 그대로 남기지 않음
 
 ## 2026-10-14
 
-### 코드 블럭 입력과 언어별 색 (v1.10.0, D-117)
+### 코드 블럭 입력과 언어별 색 (v1.11.0, D-117)
 
 - **수정** 빈 글에 코드 블럭을 넣으면 안내 문구가 코드 블럭 안에 들어가 친 글자가 사라지던 문제. 문서가 코드 블럭 하나뿐이면 뒤에 빈 문단을 붙임 (`js/rich-editor.js`, D-117, 김채림 요청)
 - **기능** 코드 블럭 언어 24가지(Java·JavaScript·TypeScript·Python·C·C++·C#·Kotlin·Go·Rust·Swift·PHP·Ruby·Dart·R·SQL·HTML·CSS·JSON·YAML·Bash·Markdown·Diff·Text)를 고르면 편집기에서 바로 언어별 색. Toast UI 코드 문법 강조 플러그인 3.1.0 + Prism 1.29.0을 `vendor/`에 둠 (D-117)
 - **기능** 글 화면·공지사항의 코드 블럭도 언어 색과 오른쪽 위 언어 이름. 코드 블럭이 있는 글에서만 Prism을 불러옴 (`js/code-highlight.js`, D-117)
 - **수정** 서버가 `pre > code`의 `language-이름` class만 남기도록 jsoup 거르기를 고침. 다른 class는 그대로 지움 (`MarkdownRenderer`, SEC-06, D-117)
 - **화면** 코드 블럭 고정폭 글꼴, 탭 4칸, 가로 스크롤, 글 화면(어두운 바탕)·편집기(밝은 바탕)에 맞춘 색 (`common.css`)
-- **문서** D-117, spec 004 Clarifications, CLAUDE.md·docs/README·specs/README 결정 번호와 목록, `vendor/prism/README.md`, 릴리스 노트 [v1.10.0](docs/releases/v1.10.0.md)과 전후 캡처 `/img/releases/v1.10.0/`
+- **문서** D-117, spec 004 Clarifications, CLAUDE.md·docs/README·specs/README 결정 번호와 목록, `vendor/prism/README.md`, 릴리스 노트 [v1.11.0](docs/releases/v1.11.0.md)과 전후 캡처 `/img/releases/v1.11.0/`
 - **설정** 테스트: `PostTest.codeBlockLanguage()`
 
-### 다크모드 (v1.9.0, D-116)
+### 다크모드 (v1.10.0, D-116)
 
 - **기능** 다크모드: 위쪽 메뉴 검색 칸 옆 달·해 버튼으로 켜고 끔. 고른 값은 브라우저(localStorage)에만 남고 처음에는 밝은 화면. `js/color-mode.js`가 그리기 전에 `<html data-mode="dark">`를 붙여 깜빡이지 않음 (D-116, 김채림 요청)
 - **화면** `css/dark.css`: 바탕·카드·글자·선 색과 입력 칸·진한 버튼·강조 글자·경고 띠·테스트 표시·워드마크를 어두운 화면에 맞춤. 로그인·가입·비밀번호 찾기·이메일 찾기 카드도 어둡게, 미로 그림은 어두운 보라. 구글 버튼은 구글 가이드의 어두운 버튼, 네이버·카카오 버튼은 가이드 색 그대로. 사람 확인 상자도 어두운 모양 (D-116, 2026-10-15 김채림 요청으로 바꿈)
 - **화면** 블로그 홈(테마 틀)·글쓰기·관리자 화면은 다크모드를 읽지 않아 늘 밝음 (D-116, D-89)
-- **문서** D-116, spec 001 Clarifications, CLAUDE.md·docs/README·specs/README 결정 번호와 목록, 릴리스 노트 [v1.9.0](docs/releases/v1.9.0.md)과 전후 캡처 `/img/releases/v1.9.0/`
+- **문서** D-116, spec 001 Clarifications, CLAUDE.md·docs/README·specs/README 결정 번호와 목록, 릴리스 노트 [v1.10.0](docs/releases/v1.10.0.md)과 전후 캡처 `/img/releases/v1.10.0/`
 
 ### 로봇 확인 보완 (v1.8.1, D-115)
 

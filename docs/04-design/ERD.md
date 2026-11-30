@@ -32,6 +32,8 @@ erDiagram
     members ||--o{ subscriptions : "구독"
     blogs ||--o{ subscriptions : ""
     members ||--o{ blocks : "차단"
+    members ||--o{ member_mutes : "관심 없음"
+    blogs ||--o{ blog_mutes : "관심 없음"
     members ||--o{ notifications : "받음"
     members ||--o{ reports : "신고"
     blogs ||--o{ join_requests : "신청"
@@ -79,6 +81,17 @@ erDiagram
         datetime expires_at "가입 10분, 재설정 30분"
         datetime verified_at "가입: 인증 완료 표시"
     }
+    email_daily_sends {
+        varchar email PK "소문자"
+        varchar purpose PK "SIGNUP, PASSWORD_RESET"
+        date send_date PK "한국 날짜"
+        int sent_count "하루 10번까지 (D-130)"
+    }
+    rate_limit_buckets {
+        varchar bucket_key PK "login:IP, comment:회원번호"
+        bigint window_end "창 끝 (epoch ms)"
+        int request_count "창 안 요청 수"
+    }
     email_find_tokens {
         bigint id PK
         char token_hash UK
@@ -119,6 +132,8 @@ erDiagram
 |---|---|---|
 | `members` | 회원 계정. 탈퇴해도 행은 남겨 글의 작성자 연결을 유지하고, 개인정보 칸만 30일 뒤 비움 | USR-01·05·07, 4.5, 4.6 |
 | `email_verifications` | 가입·비밀번호 재설정 인증번호. 쓰거나 만료되면 바로 삭제 | USR-02·06, SEC-05 |
+| `email_daily_sends` | 이메일별 하루 인증번호 발송 수(하루 10번). 지난 날짜는 새벽에 삭제 | USR-02·06, D-130 |
+| `rate_limit_buckets` | IP·회원별 요청 제한 횟수. 서버 두 대가 함께 셈, 끝난 창은 매시 삭제 | SCL-01, D-80, D-83 |
 | `email_find_tokens` | 이메일 찾기 결과에서 [비밀번호 재설정]을 누를 때 쓰는 10분짜리 임시 토큰 | USR-08, D-26 |
 | `refresh_tokens` | 로그아웃·비밀번호 변경 때 폐기할 수 있게 DB에 저장 | SEC-04, D-53 |
 | `login_failures` | 계정별 잠금과 Turnstile 표시 기준 | SEC-03, SEC-13, D-79, D-80 |
@@ -278,7 +293,8 @@ erDiagram
         bigint author_id FK "members"
         bigint category_id FK "없을 수 있음"
         varchar title "1~30자, FULLTEXT ngram"
-        text content_md "마크다운 원문, 최대 1000자"
+        text content_md "마크다운 원문, 최대 3000자(D-121)"
+        text content_text "검색용 본문 글자, 제목과 FULLTEXT ngram (V24, D-133)"
         boolean is_notice "블로그 공지"
         boolean author_left "블로그 탈퇴·강퇴로 탈퇴한 계정 표시"
         enum status "NORMAL, HIDDEN, DELETED"
@@ -376,7 +392,7 @@ erDiagram
 | `images` | 글 이미지, 프로필 사진, 블로그 대표 이미지를 한 테이블에 | BRD-05, SEC-08, D-75 |
 | `comments` | 댓글·대댓글. 답글이 있는 댓글을 지우면 `DELETED`로 두고 "삭제된 댓글입니다" 표시 | BRD-06, D-78 |
 | `post_likes` | 좋아요. 다시 누르면 행을 지움 | BRD-06 |
-| `post_views` | 같은 사람·같은 날·같은 글은 한 번만 | BRD-11, D-77 |
+| `post_views` | 같은 사람·같은 날·같은 글은 한 번만. 어제보다 오래된 기록은 매일 04:20에 지움 | BRD-11, D-77 |
 | `link_previews` | 글 속 링크 미리보기(제목·설명·썸네일). 주소별로 한 번 받아 여러 글이 같이 씀 (V5) | D-92 |
 | `recent_searches` | 본인의 최근 검색어 | BRD-08, 6.1 |
 
@@ -399,6 +415,16 @@ erDiagram
     blocks {
         bigint blocker_id PK, FK "차단한 회원"
         bigint blocked_id PK, FK "차단당한 회원"
+        datetime created_at
+    }
+    member_mutes {
+        bigint member_id PK, FK "숨긴 회원"
+        bigint muted_id PK, FK "숨겨진 회원"
+        datetime created_at
+    }
+    blog_mutes {
+        bigint member_id PK, FK "숨긴 회원"
+        bigint blog_id PK, FK "숨겨진 블로그"
         datetime created_at
     }
     reports {
@@ -443,6 +469,10 @@ erDiagram
     blogs ||--o{ subscriptions : "구독자"
     members ||--o{ blocks : "차단함"
     members ||--o{ blocks : "차단당함"
+    members ||--o{ member_mutes : "숨김"
+    members ||--o{ member_mutes : "숨겨짐"
+    members ||--o{ blog_mutes : "숨김"
+    blogs ||--o{ blog_mutes : "숨겨짐"
     members ||--o{ reports : "신고함"
     blogs |o--o{ reports : ""
     members ||--o{ notifications : "받음"
@@ -453,6 +483,7 @@ erDiagram
 |---|---|---|
 | `follows`, `subscriptions` | 회원 팔로우, 블로그 구독. 다시 누르면 행을 지움 | SOC-01, D-02 |
 | `blocks` | 회원 차단. 차단할 때 서로의 `follows`를 지움 | SOC-05, D-36 |
+| `member_mutes`, `blog_mutes` | 관심 없음. 나에게만 피드·검색·블로그 목록에서 숨김. 숨길 때 내 `follows`·`subscriptions`를 지움. 회원·블로그가 지워지면 함께 지움 | SOC-08, D-123 |
 | `reports` | 신고. 블로그 안 멤버와 그 글·댓글은 블로그장, 블로그장과 블로그장의 글·댓글, 블로그 자체, 메인 프로필 신고는 관리자에게. 접수처는 신고할 때 `handler`에 정해 둠 | SOC-06, D-45, D-85 |
 | `notifications` | 알림. 30초 폴링으로 안 읽은 것을 셈 | SOC-04, D-72 |
 | `notification_settings` | 끌 수 있는 알림만 행을 둠. 행이 없으면 켜짐 | SOC-04, D-56 |
@@ -468,6 +499,7 @@ erDiagram
         varchar name
         boolean must_change_password "임시 비밀번호면 TRUE (V7, 추천안 #16)"
         datetime password_changed_at "이전 로그인 무효 (V7)"
+        datetime tokens_revoked_at "로그아웃 시각, 이전 로그인 무효 (V22, D-130)"
         bigint created_by "만든 관리자 (V7)"
         datetime created_at
         datetime last_login_at
@@ -552,7 +584,7 @@ erDiagram
 
 | 번호 | 질문 | 지금 그린 방식 | 다르게 정하면 |
 |---|---|---|---|
-| 1 | IP별 요청 제한을 서버 메모리에서 셀지 DB에서 셀지 (SCL-01과 4.3이 어긋남) | 4.3을 따라 1차는 서버 메모리에서 셈 (2026-10-07 김채림 요청). 테이블 없음. 서버가 2대가 되면 서버마다 따로 세므로 그때 저장소를 바꿈 (헌법 V: 요청 제한 저장소는 인터페이스로 분리) | DB로 되돌리면 `rate_limit_buckets(bucket_key PK, window_start, request_count)` 추가 |
+| 1 | IP별 요청 제한을 서버 메모리에서 셀지 DB에서 셀지 (SCL-01과 4.3이 어긋남) | ~~1차는 서버 메모리~~ → **2026-11-23 DB로 정함 (D-83, 김채림 결정)**. 서버 두 대가 함께 셈 | `rate_limit_buckets(bucket_key PK, window_end, request_count)` 추가 (V23) |
 | 2 | 관리자 계정 분리 | **정함 (D-84)**: `admins`로 완전히 분리하고 블로그 활동은 하지 않음 | - |
 | 3 | 블로그 태그를 직접 다는지, 글 태그로 찾는지 (BLG-03) | 블로그에 직접 다는 `blog_tags`를 그려 둠 | 글 태그로 찾으면 `blog_tags`를 빼고 `post_tags`를 블로그별로 모음 |
 | 4 | 스스로 탈퇴한 멤버의 재참여 | 같은 멤버십 행을 `ACTIVE`로 되돌림 (블로그·회원 쌍은 하나) | 재참여 대기 기간을 두면 `left_at`으로 계산 |

@@ -2,6 +2,7 @@ package com.blognm.mainblog.post;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -50,6 +51,17 @@ class ImageTest extends IntegrationTest {
         return JsonPath.read(body, "$.url");
     }
 
+    @Test
+    @DisplayName("파일은 작아도 가로×세로가 너무 큰 사진(30000×30000)은 받지 않는다")
+    void tooManyPixels() throws Exception {
+        byte[] png = image("png");
+        // IHDR의 가로·세로(16~23번째 바이트)만 30000으로 바꾼다
+        java.nio.ByteBuffer.wrap(png).putInt(16, 30000).putInt(20, 30000);
+        upload(owner, "huge.png", "image/png", png).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("IMAGE_TOO_BIG"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM images", Long.class)).isZero();
+    }
+
     private static byte[] image(String format) throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(20, 10, BufferedImage.TYPE_INT_RGB), format, out);
@@ -81,6 +93,16 @@ class ImageTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("한 회원이 1분에 올릴 수 있는 사진 수를 넘으면 막는다 (D-127)")
+    void uploadRateLimited() throws Exception {
+        byte[] png = image("png");
+        for (int i = 0; i < 30; i++) {
+            upload(owner, "photo.png", "image/png", png).andExpect(status().isOk());
+        }
+        upload(owner, "photo.png", "image/png", png).andExpect(status().isTooManyRequests());
+    }
+
+    @Test
     @DisplayName("정상 사진은 UUID 이름으로 저장되고, 원래 이름은 DB에만 남는다")
     void uploadAndServe() throws Exception {
         byte[] png = image("png");
@@ -89,7 +111,13 @@ class ImageTest extends IntegrationTest {
         assertThat(jdbc.queryForObject("SELECT original_name FROM images", String.class)).isEqualTo("photo.png");
         mvc.perform(MockMvcRequestBuilders.get(url)).andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", "image/png"))
-                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("immutable")))
+                .andExpect(header().string("ETag", "\"" + url.substring("/uploads/".length()) + "\""))
+                .andExpect(content().bytes(png));
+        // 같은 사진을 다시 물으면 내용 없이 304 (D-132)
+        mvc.perform(MockMvcRequestBuilders.get(url).header("If-None-Match", "\"" + url.substring("/uploads/".length()) + "\""))
+                .andExpect(status().isNotModified());
         mvc.perform(MockMvcRequestBuilders.get("/uploads/../../etc/passwd")).andExpect(status().is4xxClientError());
     }
 
