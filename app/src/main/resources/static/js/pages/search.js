@@ -19,7 +19,7 @@ $('sort').value = state.sort;
 $('size').value = state.size;
 
 const EMPTY = '검색 결과가 없어요.';
-const TYPE_NAME = { post: '글 제목', blog: '블로그', tag: '태그', nickname: '닉네임' };
+const TYPE_NAME = { post: '글 제목·본문', blog: '블로그', tag: '태그', nickname: '닉네임' };
 
 /** 화면 규칙도 서버와 같다: 2~20자, 글자나 숫자가 있어야 한다 (6.1). */
 function checkQuery(q) {
@@ -46,7 +46,7 @@ async function search() {
       t.querySelector('.count').textContent = String(res.counts[t.dataset.type.toUpperCase()] ?? 0);
     });
     const page = state.type === 'blog' ? res.blogs : res.posts;
-    $('post-results').replaceChildren(...(state.type === 'blog' ? [] : res.posts.items.map((p) => feedCard(p, { from: 'search', q: state.q }))));
+    $('post-results').replaceChildren(...(state.type === 'blog' ? [] : res.posts.items.map((p) => feedCard(p, { from: 'search', q: state.q, me }))));
     $('blog-results').replaceChildren(...(state.type === 'blog' ? res.blogs.items.map((b) => blogCard(b, { from: 'search', q: state.q })) : []));
     $('summary').textContent = page.total === 0 ? '' : `${TYPE_NAME[state.type]}에서 "${state.q}" ${page.total}건`;
     showEmpty(page.total === 0);

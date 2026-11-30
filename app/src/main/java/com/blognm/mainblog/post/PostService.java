@@ -231,7 +231,7 @@ public class PostService {
             tags.insertIfAbsent(name);
             tagSet.add(tags.findByName(name).orElseThrow());
         }
-        post.change(title, content, categoryId, tagSet, now);
+        post.change(title, content, markdown.toSearchText(content), categoryId, tagSet, now);
     }
 
     /**
